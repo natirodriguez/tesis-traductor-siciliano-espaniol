@@ -73,7 +73,7 @@ class GraphRetriever:
         [ETAPA DE RECUPERACIÓN - FALLBACK LOCAL]
         Recuperación alternada desde los archivos CSV locales en caso de que Neo4j no esté disponible.
         """
-        carpeta = os.path.join(os.path.dirname(__file__), "corpus_csv")
+        carpeta = os.path.join(os.path.dirname(__file__), "corpus_csv_depurado")
         archivos = [
             os.path.join(carpeta, "Adjetivo_Neo4j.csv"),
             os.path.join(carpeta, "Sustantivo_Neo4j.csv"),
