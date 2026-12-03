@@ -5,12 +5,15 @@ from recategorizador_base import RecategorizadorBase
 
 class RecategorizadorVerbo(RecategorizadorBase):
     CATEGORIA_ENTRADA = "Verbo"
+
+    # Excepciones confirmadas manualmente.
     RECATEGORIZACIONES_CONFIRMADAS = {
         "azzariatu": "Adjetivo",
         "cucìvuli": "Adjetivo",
         "invinteru": "Adjetivo",
         "mugnulusu": "Adjetivo",
     }
+
     VERBOS_CONFIRMADOS = {
         "abbasta",
         "c'eni",
@@ -34,22 +37,25 @@ class RecategorizadorVerbo(RecategorizadorBase):
         "èssiri a lu costituisti",
         "èssiri n melissi",
     }
-    PRONOMBRES_PERSONALES_ES = RecategorizadorBase.PRONOMBRES_PERSONALES_ES | {
-        "me",
-        "te",
-        "se",
-        "nos",
-        "os",
-    }
-    ADVERBIOS_DIRECTOS_ES = RecategorizadorBase.ADVERBIOS_DIRECTOS_ES | {
-        "di tempo in tempo",
-        "in direzione",
-        "otra vez",
-        "excepto",
-        "(en) cuclillas",
-        "en) cuclillas",
-        "un tantino",
-    }
+
+    PRONOMBRES_PERSONALES_ES = (
+        RecategorizadorBase.PRONOMBRES_PERSONALES_ES
+        | {"me", "te", "se", "nos", "os"}
+    )
+
+    ADVERBIOS_DIRECTOS_ES = (
+        RecategorizadorBase.ADVERBIOS_DIRECTOS_ES
+        | {
+            "di tempo in tempo",
+            "in direzione",
+            "otra vez",
+            "excepto",
+            "(en) cuclillas",
+            "en) cuclillas",
+            "un tantino",
+        }
+    )
+
     ADJETIVOS_DIRECTOS = {
         "abierto",
         "abrigado",
@@ -59,6 +65,8 @@ class RecategorizadorVerbo(RecategorizadorBase):
         "alabado",
         "animado",
         "atento",
+        "astuto",
+        "artero",
         "bastante",
         "blanqueado",
         "blanqueada",
@@ -68,30 +76,28 @@ class RecategorizadorVerbo(RecategorizadorBase):
         "caduco",
         "cegado",
         "castigado",
-        "comprado",
-        "conocido",
         "coja",
         "cojo",
         "colérico",
+        "comprado",
+        "conocido",
         "deshecho",
         "despierto",
-        "astuto",
-        "artero",
-        "erróneos",
-        "errónea",
         "enamorado",
-        "hambriento",
-        "hambrientísimo",
         "enfermizo",
         "enmohecido",
-        "escrito",
         "erróneo",
+        "errónea",
+        "erróneos",
+        "escrito",
         "falso",
         "falsa",
         "falsas",
         "falsos",
         "faltante",
         "fingido",
+        "hambriento",
+        "hambrientísimo",
         "hirviente",
         "honrado",
         "húmedo",
@@ -115,19 +121,20 @@ class RecategorizadorVerbo(RecategorizadorBase):
         "regalado",
         "reluciente",
         "roto",
-        "svenevole",
         "sucio",
+        "svenevole",
         "tonto",
         "vestido",
         "vergonzoso",
         "vuelto",
         "affettato",
     }
+
     SUSTANTIVOS_CONFIRMADOS = {
         "abacu",
         "abbacchiu",
-        "abbagghiamentu",
         "abbagghiu",
+        "abbagghiamentu",
         "abbagliamentu",
         "abbagliu",
         "abbagnata",
@@ -149,6 +156,7 @@ class RecategorizadorVerbo(RecategorizadorBase):
         "abbrazzu",
         "abbriviratura",
     }
+
     MARCADORES_ADJETIVALES = (
         "que ",
         "chi ",
@@ -166,6 +174,7 @@ class RecategorizadorVerbo(RecategorizadorBase):
         "perteneciente",
         "natural de",
     )
+
     MARCADORES_SUSTANTIVALES = (
         "acción de",
         "acto de",
@@ -188,6 +197,7 @@ class RecategorizadorVerbo(RecategorizadorBase):
         "lingua franca",
         "parole derivate",
     )
+
     SUSTANTIVOS_DIRECTOS = {
         "despertar",
         "amante",
@@ -205,140 +215,149 @@ class RecategorizadorVerbo(RecategorizadorBase):
         "vuelta",
     }
 
-    def _alternativas(self, traduccion):
+    TERMINACIONES_ADJETIVALES = (
+        "able", "ada", "adas", "ado", "ados",
+        "ible", "ida", "idas", "ido", "idos",
+        "ivo", "iva", "ivos", "ivas",
+        "osa", "osas", "oso", "osos",
+    )
+
+    PATRON_INFINITIVO = re.compile(
+        r"^[\wáéíóúüñ'-]+"
+        r"(?:ar|er|ir|arse|erse|irse|are|ere|ire|arsi|ersi|irsi)$"
+    )
+
+    PATRON_PRONOMBRE = re.compile(
+        r"\((?:yo|t[uú]|él|ella|ello|usted|nosotros|nosotras|"
+        r"vosotros|vosotras|ustedes|ellos|ellas)\b"
+    )
+
+    PATRON_HABER = re.compile(r"\bhay\s*\((?:singular|plural)\)")
+
+    def extraer_alternativas(self, traduccion):
+        """Separa las traducciones y elimina numeración y signos externos."""
         return [
             re.sub(r"^\d+\.\s*", "", alternativa.strip(" .:()[]'\""))
-            for alternativa in re.split(r"[,/;|]", self._normalizar(traduccion))
+            for alternativa in re.split(
+                r"[,/;|]",
+                self.normalizar(traduccion),
+            )
             if alternativa.strip(" .:()[]'\"")
         ]
 
-    def _es_verbo_sin_conjugaciones(self, palabra, traduccion):
+    def es_verbo_sin_conjugaciones(self, palabra, traduccion):
         if palabra in self.VERBOS_CONFIRMADOS or palabra.endswith("risi"):
             return True
 
-        if (
-            any(
-                token.endswith(("ari", "eri", "iri"))
-                for token in palabra.split()
-            )
-            and not self._es_sustantivo(traduccion, palabra)
+        tiene_terminacion_verbal = any(
+            token.endswith(("ari", "eri", "iri"))
+            for token in palabra.split()
+        )
+        if tiene_terminacion_verbal and not self.es_sustantivo(
+            traduccion, palabra
         ):
             return True
 
-        if re.search(
-            r"\((?:yo|t[uú]|él|ella|ello|usted|nosotros|nosotras|"
-            r"vosotros|vosotras|ustedes|ellos|ellas)\b",
-            traduccion,
-        ):
+        if self.PATRON_PRONOMBRE.search(traduccion):
             return True
 
-        if re.search(r"\bhay\s*\((?:singular|plural)\)", traduccion):
+        if self.PATRON_HABER.search(traduccion):
             return True
 
-        infinitivo = re.compile(
-            r"^[\wáéíóúüñ'-]+(?:ar|er|ir|arse|erse|irse|are|ere|ire|arsi|ersi|irsi)$"
-        )
-        tiene_marcador_nominal = self._es_sustantivo(traduccion, palabra)
-        return any(
-            infinitivo.fullmatch(alternativa.split()[0])
-            for alternativa in self._alternativas(traduccion)
-            if alternativa.split()
-            and not self._es_sustantivo(alternativa, palabra)
-            and not (
-                tiene_marcador_nominal
-                and alternativa == palabra
-            )
-        )
+        tiene_marcador_nominal = self.es_sustantivo(traduccion, palabra)
 
-    def _es_adjetivo(self, traduccion):
-        alternativas = self._alternativas(traduccion)
+        for alternativa in self.extraer_alternativas(traduccion):
+            palabras = alternativa.split()
+            if not palabras:
+                continue
+
+            primera_palabra = palabras[0]
+
+            if (
+                self.PATRON_INFINITIVO.fullmatch(primera_palabra)
+                and not self.es_sustantivo(alternativa, palabra)
+                and not (
+                    tiene_marcador_nominal
+                    and alternativa == palabra
+                )
+            ):
+                return True
+
+        return False
+
+    def es_adjetivo(self, traduccion):
+        alternativas = self.extraer_alternativas(traduccion)
+
         if any(
-            self._normalizar(alternativa).startswith(
-                self.MARCADORES_ADJETIVALES
-            )
+            alternativa.startswith(self.MARCADORES_ADJETIVALES)
             for alternativa in alternativas
         ):
             return True
 
-        terminaciones_adjetivales = (
-            "able",
-            "ada",
-            "adas",
-            "ado",
-            "ados",
-            "ible",
-            "ida",
-            "idas",
-            "ido",
-            "idos",
-            "ivo",
-            "iva",
-            "ivos",
-            "ivas",
-            "osa",
-            "osas",
-            "oso",
-            "osos",
-        )
         for alternativa in alternativas:
             palabras = re.findall(r"[\wáéíóúüñ]+", alternativa)
+
             if any(
                 palabra in self.ADJETIVOS_DIRECTOS
-                or palabra.endswith(terminaciones_adjetivales)
+                or palabra.endswith(self.TERMINACIONES_ADJETIVALES)
                 for palabra in palabras
             ):
                 return True
+
         return False
 
-    def _es_sustantivo(self, traduccion, palabra):
+    def es_sustantivo(self, traduccion, palabra):
         if palabra in self.SUSTANTIVOS_CONFIRMADOS:
             return True
 
-        alternativas = self._alternativas(traduccion)
-        return any(
-            alternativa.startswith(self.MARCADORES_SUSTANTIVALES)
-            or any(
+        for alternativa in self.extraer_alternativas(traduccion):
+            if alternativa.startswith(self.MARCADORES_SUSTANTIVALES):
+                return True
+
+            if any(
                 alternativa == sustantivo
                 or alternativa.startswith(f"{sustantivo} ")
                 for sustantivo in self.SUSTANTIVOS_DIRECTOS
-            )
-            for alternativa in alternativas
-        )
+            ):
+                return True
 
-    def _detectar_categoria(self, fila):
-        traduccion = self._normalizar(fila.get("Traduccion"))
-        palabra = self._normalizar(fila.get("Palabra"))
+        return False
+
+    def detectar_categoria(self, fila):
+        traduccion = self.normalizar(fila.get("Traduccion"))
+        palabra = self.normalizar(fila.get("Palabra"))
         conjugaciones = fila.get("Conjugaciones")
 
-        if self._es_verbo(traduccion, conjugaciones):
+        # Se conserva el orden de evaluación del recategorizador original.
+        if self.es_verbo(traduccion, conjugaciones):
             return "Verbo"
 
-        if self._es_verbo_sin_conjugaciones(palabra, traduccion):
+        if self.es_verbo_sin_conjugaciones(palabra, traduccion):
             return "Verbo"
 
         if palabra in self.RECATEGORIZACIONES_CONFIRMADAS:
             return self.RECATEGORIZACIONES_CONFIRMADAS[palabra]
 
-        if self._es_pronombre(traduccion) or traduccion.startswith(
+        if self.es_pronombre(traduccion) or traduccion.startswith(
             ("me ", "nos ")
         ):
             return "Pronombre"
 
-        if self._es_articulo(traduccion):
+        if self.es_articulo(traduccion):
             return "Articulo"
 
-        if self._es_adverbio(traduccion):
+        if self.es_adverbio(traduccion):
             return "Adverbio"
 
-        if self._es_sustantivo(traduccion, palabra):
+        if self.es_sustantivo(traduccion, palabra):
             return "Sustantivo"
 
-        if self._es_adjetivo(traduccion):
+        if self.es_adjetivo(traduccion):
             return "Adjetivo"
 
         return "Sustantivo"
 
-    def _mostrar_resumen(
+    def mostrar_resumen(
         self,
         filas,
         filas_por_categoria,
@@ -346,21 +365,19 @@ class RecategorizadorVerbo(RecategorizadorBase):
         cambios_por_categoria,
         agregadas_por_categoria,
     ):
-        super()._mostrar_resumen(
+        super().mostrar_resumen(
             filas,
             filas_por_categoria,
             total_recategorizadas,
             cambios_por_categoria,
             agregadas_por_categoria,
         )
-        verbos_sin_conjugaciones = sum(
-            not self._normalizar(fila.get("Conjugaciones"))
+
+        sin_conjugaciones = sum(
+            not self.normalizar(fila.get("Conjugaciones"))
             for fila in filas_por_categoria.get("Verbo", [])
         )
-        print(
-            "Verbos que quedan sin conjugaciones: "
-            f"{verbos_sin_conjugaciones}"
-        )
+        print(f"Verbos que quedan sin conjugaciones: {sin_conjugaciones}")
 
 
 if __name__ == "__main__":

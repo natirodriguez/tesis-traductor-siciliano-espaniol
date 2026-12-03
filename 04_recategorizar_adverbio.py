@@ -28,18 +28,18 @@ class RecategorizadorAdverbio(RecategorizadorBase):
         "quiénes",
     )
 
-    def _detectar_categoria(self, fila):
+    def detectar_categoria(self, fila):
         traduccion = self._normalizar(fila.get("Traduccion"))
 
-        if self._es_verbo(traduccion, fila.get("Conjugaciones")):
+        if self.es_verbo(traduccion, fila.get("Conjugaciones")):
             return "Verbo"
 
-        if self._es_pronombre(traduccion) or traduccion.startswith(
+        if self.es_pronombre(traduccion) or traduccion.startswith(
             self.MARCADORES_PRONOMINALES
         ):
             return "Pronombre"
 
-        if self._es_articulo(traduccion):
+        if self.es_articulo(traduccion):
             return "Articulo"
 
         if traduccion.startswith(self.MARCADORES_ADJETIVALES) or traduccion.startswith(

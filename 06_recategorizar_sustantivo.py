@@ -5,6 +5,7 @@ from recategorizador_base import RecategorizadorBase
 
 class RecategorizadorSustantivo(RecategorizadorBase):
     CATEGORIA_ENTRADA = "Sustantivo"
+
     MARCADORES_ADJETIVALES = (
         "que ",
         "relativo a",
@@ -14,6 +15,7 @@ class RecategorizadorSustantivo(RecategorizadorBase):
         "dicha de",
         "natural de",
     )
+
     ADJETIVOS_DIRECTOS = {
         "aburrido",
         "ausente",
@@ -32,36 +34,37 @@ class RecategorizadorSustantivo(RecategorizadorBase):
         "vergonzoso",
     }
 
-    def _es_adjetivo_directo(self, traduccion):
-        alternativas = re.split(r"[,/;|]", traduccion)
+    def es_adjetivo_directo(self, traduccion):
+        alternativas = re.split(r"[,/;|]", self.normalizar(traduccion))
         alternativas = [
             re.sub(r"^\d+\.\s*", "", alternativa.strip(" .:()[]"))
             for alternativa in alternativas
         ]
+
         return bool(alternativas) and all(
             alternativa in self.ADJETIVOS_DIRECTOS
             for alternativa in alternativas
         )
 
-    def _detectar_categoria(self, fila):
-        traduccion = self._normalizar(fila.get("Traduccion"))
+    def detectar_categoria(self, fila):
+        traduccion = self.normalizar(fila.get("Traduccion"))
 
-        if self._es_verbo(traduccion, fila.get("Conjugaciones")):
+        if self.es_verbo(traduccion, fila.get("Conjugaciones")):
             return "Verbo"
 
-        if self._es_pronombre(traduccion):
+        if self.es_pronombre(traduccion):
             return "Pronombre"
 
-        if self._es_articulo(traduccion):
+        if self.es_articulo(traduccion):
             return "Articulo"
 
-        if (
-            traduccion.startswith(self.MARCADORES_ADJETIVALES)
-            or self._es_adjetivo_directo(traduccion)
-        ):
+        if traduccion.startswith(self.MARCADORES_ADJETIVALES):
             return "Adjetivo"
 
-        if self._es_adverbio(traduccion):
+        if self.es_adjetivo_directo(traduccion):
+            return "Adjetivo"
+
+        if self.es_adverbio(traduccion):
             return "Adverbio"
 
         return "Sustantivo"

@@ -41,24 +41,24 @@ class RecategorizadorAdjetivo(RecategorizadorBase):
     }
     ADVERBIOS_DIRECTOS = {"cutulinu", "veru"}
 
-    def _detectar_categoria(self, fila):
-        traduccion = self._normalizar(fila.get("Traduccion"))
+    def detectar_categoria(self, fila):
+        traduccion = self.normalizar(fila.get("Traduccion"))
 
-        if self._es_verbo(traduccion, fila.get("Conjugaciones")):
+        if self.es_verbo(traduccion, fila.get("Conjugaciones")):
             return "Verbo"
 
-        if self._es_pronombre(traduccion):
+        if self.es_pronombre(traduccion):
             return "Pronombre"
 
-        if self._es_articulo(traduccion):
+        if self.es_articulo(traduccion):
             return "Articulo"
 
-        if self._normalizar(fila.get("Palabra")) in self.SUSTANTIVOS_DIRECTOS:
+        if self.normalizar(fila.get("Palabra")) in self.SUSTANTIVOS_DIRECTOS:
             return "Sustantivo"
 
         if (
-            self._normalizar(fila.get("Palabra")) in self.ADVERBIOS_DIRECTOS
-            or self._es_adverbio(traduccion)
+            self.normalizar(fila.get("Palabra")) in self.ADVERBIOS_DIRECTOS
+            or self.es_adverbio(traduccion)
         ):
             return "Adverbio"
 

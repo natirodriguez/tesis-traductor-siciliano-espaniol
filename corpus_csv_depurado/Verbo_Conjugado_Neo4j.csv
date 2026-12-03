@@ -1655,3 +1655,6 @@ ziringari,Verbo,spruzzare,Italiano,1s:ziringu;2s:ziringas;3s:ziringa;1p:ziringam
 èssiri,Verbo,"ser, estar",Español,1s:èssu;2s:èssi;3s:èssi;1p:èssimu;2p:èssiti;3p:èssinu;1s_pass:èssii;2s_pass:èssisti;3s_pass:èssìu;1p_pass:èssìmuru;2p_pass:èssìstivu;3p_pass:èssìranu,OK
 ìnchiri,Verbo,"rellenar, henchir",Español,1s:ìnchu;2s:ìnchi;3s:ìnchi;1p:ìnchimu;2p:ìnchiti;3p:ìnchinu;1s_pass:ìnchii;2s_pass:ìnchisti;3s_pass:ìnchìu;1p_pass:ìnchìmuru;2p_pass:ìnchìstivu;3p_pass:ìnchìranu,OK
 ìnciri,Verbo,"rellenar, henchir",Español,1s:ìncu;2s:ìnci;3s:ìnci;1p:ìncimu;2p:ìnciti;3p:ìncinu;1s_pass:ìncii;2s_pass:ìncisti;3s_pass:ìncìu;1p_pass:ìncìmuru;2p_pass:ìncìstivu;3p_pass:ìncìranu,OK
+pèrdiri,Verbo,"perder",Español,1s:perdu;2s:perdi;3s:perdi;1p:perdimu;2p:pèrditi;3p:pèrdunu;1s_pass:pirdìi;2s_pass:pirdisti;3s_pass:pirdìu;1p_pass:pirdìmuru;2p_pass:pirdìstivu;3p_pass:pirdìranu,OK
+sentiri,Verbo,"sentir, oír",Español,1s:sentu;2s:senti;3s:senti;1p:sentemu;2p:sentiti;3p:sèntinu;1s_pass:sintìi;2s_pass:sintisti;3s_pass:sintìu;1p_pass:sintìmuru;2p_pass:sintìstivu;3p_pass:sintìranu,OK
+chiànciri,Verbo,"llorar",Español,1s:chianciu;2s:chianci;3s:chianci;1p:chiancemu;2p:chianciti;3p:chiàncinu;1s_pass:chiancìi;2s_pass:chiancisti;3s_pass:chiancìu;1p_pass:chiancìmuru;2p_pass:chiancìstivu;3p_pass:chiancìranu,OK

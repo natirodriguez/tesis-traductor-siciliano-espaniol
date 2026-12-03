@@ -1,59 +1,50 @@
+
 import pandas as pd
-import csv
 from pathlib import Path
 
 ETIQUETAS = [
-    "1s", "2s", "3s", "1p", "2p", "3p",  # Presente
-    "1s_pass", "2s_pass", "3s_pass", "1p_pass", "2p_pass", "3p_pass" # Pretérito
+    "1s", "2s", "3s", "1p", "2p", "3p",
+    "1s_pass", "2s_pass", "3s_pass",
+    "1p_pass", "2p_pass", "3p_pass"
 ]
 
-
-def etiquetar_celda(celda, numero_fila=None):
-    if pd.isna(celda) or not str(celda).strip():
-        return ""
-
+def etiquetar_conjugaciones(celda, fila):
     formas = [forma.strip().replace('"', "") for forma in str(celda).split(",")]
+
     if len(formas) != len(ETIQUETAS):
-        contexto = f" en la fila {numero_fila}" if numero_fila else ""
         raise ValueError(
-            f"Se esperaban {len(ETIQUETAS)} formas verbales{contexto}, "
-            f"pero se encontraron {len(formas)}: {celda}"
+            f"Fila {fila}: se esperaban 12 conjugaciones y se encontraron {len(formas)}."
         )
 
     return ";".join(
-        f"{etiqueta}:{forma}" for etiqueta, forma in zip(ETIQUETAS, formas)
+        f"{etiqueta}:{forma}"
+        for etiqueta, forma in zip(ETIQUETAS, formas)
     )
 
 
-def etiquetar_conjugaciones(ruta_input, ruta_output):
-    df = pd.read_csv(ruta_input, encoding="utf-8-sig")
-    
-    total_antes = len(df)
+def procesar_conjugaciones():
+    carpeta = Path(__file__).resolve().parent / "corpus_csv_depurado"
+
+    entrada = carpeta / "Verbo_Neo4j.csv"
+    salida = carpeta / "Verbo_Conjugado_Neo4j.csv"
+
+    df = pd.read_csv(entrada, encoding="utf-8-sig")
+
     df = df[
         df["Conjugaciones"].notna()
         & df["Conjugaciones"].astype(str).str.strip().ne("")
-    ]
-    total_despues = len(df)
-    
-    print(f"🧹 Limpieza: Eliminadas {total_antes - total_despues} entradas sin conjugación.")
+    ].copy()
 
     df["Conjugaciones"] = [
-        etiquetar_celda(celda, indice + 2)
+        etiquetar_conjugaciones(celda, indice + 2)
         for indice, celda in df["Conjugaciones"].items()
     ]
-    ruta_output = Path(ruta_output)
-    ruta_output.parent.mkdir(parents=True, exist_ok=True)
-    df.to_csv(
-        ruta_output,
-        index=False,
-        encoding="utf-8-sig",
-        quoting=csv.QUOTE_MINIMAL,
-    )
-    print(f"✅ Archivo etiquetado listo: {ruta_output}")
+
+    df.to_csv(salida, index=False, encoding="utf-8-sig")
+
+    print(f"Verbos procesados: {len(df)}")
+    print(f"Archivo generado: {salida}")
+
 
 if __name__ == "__main__":
-    carpeta_salida = Path(__file__).resolve().parent / "corpus_csv_depurado"
-    etiquetar_conjugaciones(
-        carpeta_salida / "Verbo_Neo4j.csv",
-        carpeta_salida / "Verbo_Conjugado_Neo4j.csv",
-    )
+    procesar_conjugaciones()

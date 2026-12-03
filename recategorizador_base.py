@@ -110,23 +110,23 @@ class RecategorizadorBase:
         ruta_entrada = archivo_entrada or (
             Path("corpus_csv") / f"{self.CATEGORIA_ENTRADA}_Neo4j.csv"
         )
-        self.archivo_entrada = self._resolver_ruta(ruta_entrada, raiz)
-        self.carpeta_salida = self._resolver_ruta(
+        self.archivo_entrada = self.resolver_ruta(ruta_entrada, raiz)
+        self.carpeta_salida = self.resolver_ruta(
             carpeta_salida or Path("corpus_csv_depurado"),
             raiz,
         )
 
     @staticmethod
-    def _resolver_ruta(ruta, raiz):
+    def resolver_ruta(ruta, raiz):
         ruta = Path(ruta)
         return ruta if ruta.is_absolute() else raiz / ruta
 
     @staticmethod
-    def _normalizar(texto):
+    def normalizar(texto):
         return re.sub(r"\s+", " ", (texto or "").strip().lower())
 
-    def _es_pronombre(self, traduccion):
-        alternativas = re.split(r"[,/;]", self._normalizar(traduccion))
+    def es_pronombre(self, traduccion):
+        alternativas = re.split(r"[,/;]", self.normalizar(traduccion))
         alternativas = [alternativa.strip(" .:()[]") for alternativa in alternativas]
         if any(
             alternativa in self.PRONOMBRES_PERSONALES_ES
@@ -146,9 +146,9 @@ class RecategorizadorBase:
             for alternativa in alternativas
         )
 
-    def _es_verbo(self, traduccion, conjugaciones):
-        traduccion = self._normalizar(traduccion)
-        conjugaciones = self._normalizar(conjugaciones)
+    def es_verbo(self, traduccion, conjugaciones):
+        traduccion = self.normalizar(traduccion)
+        conjugaciones = self.normalizar(conjugaciones)
         return (
             bool(conjugaciones)
             or traduccion.startswith(self.MARCADORES_VERBALES)
@@ -157,14 +157,14 @@ class RecategorizadorBase:
             or "coniugazione di" in traduccion
         )
 
-    def _es_articulo(self, traduccion):
-        tokens = re.findall(r"[a-záéíóúüñ]+", self._normalizar(traduccion))
+    def es_articulo(self, traduccion):
+        tokens = re.findall(r"[a-záéíóúüñ]+", self.normalizar(traduccion))
         return bool(tokens) and all(
             token in self.ARTICULO_TOKENS_ES for token in tokens
         )
 
-    def _es_adverbio(self, traduccion):
-        alternativas = re.split(r"[,/;|]", self._normalizar(traduccion))
+    def es_adverbio(self, traduccion):
+        alternativas = re.split(r"[,/;|]", self.normalizar(traduccion))
         for alternativa in alternativas:
             alternativa = alternativa.strip(" .:()[]")
             es_adverbio = (
@@ -178,12 +178,12 @@ class RecategorizadorBase:
                 return False
         return bool(alternativas)
 
-    def _detectar_categoria(self, fila):
+    def detectar_categoria(self, fila):
         raise NotImplementedError(
             "La subclase debe implementar _detectar_categoria()."
         )
 
-    def _leer_entrada(self):
+    def leer_entrada(self):
         with self.archivo_entrada.open(
             "r",
             encoding="utf-8-sig",
@@ -210,10 +210,10 @@ class RecategorizadorBase:
             ]
             return campos, filas
 
-    def _clave_fila(self, fila, campos):
-        return tuple(self._normalizar(fila.get(campo)) for campo in campos)
+    def clave_fila(self, fila, campos):
+        return tuple(self.normalizar(fila.get(campo)) for campo in campos)
 
-    def _leer_destino(self, destino, campos):
+    def leer_destino(self, destino, campos):
         if not destino.exists() or destino.stat().st_size == 0:
             return [], set()
 
@@ -226,17 +226,17 @@ class RecategorizadorBase:
                 )
             filas = [dict(fila) for fila in lector]
 
-        claves = {self._clave_fila(fila, campos) for fila in filas}
+        claves = {self.clave_fila(fila, campos) for fila in filas}
         return filas, claves
 
-    def _clasificar_filas(self, filas):
+    def clasificar_filas(self, filas):
         filas_por_categoria = defaultdict(list)
         cambios_por_categoria = Counter()
         total_recategorizadas = 0
 
         for fila in filas:
             categoria_original = (fila.get("Categoria") or "").strip()
-            categoria_nueva = self._detectar_categoria(fila)
+            categoria_nueva = self.detectar_categoria(fila)
             fila_final = fila.copy()
             fila_final["Categoria"] = categoria_nueva
             filas_por_categoria[categoria_nueva].append(fila_final)
@@ -247,12 +247,12 @@ class RecategorizadorBase:
 
         return filas_por_categoria, total_recategorizadas, cambios_por_categoria
 
-    def _leer_destinos(self, campos, filas):
+    def leer_destinos(self, campos, filas):
         filas_existentes_categoria = {}
         claves_existentes_categoria = {}
         for categoria in filas:
             destino = self.carpeta_salida / f"{categoria}_Neo4j.csv"
-            filas_existentes, claves_existentes = self._leer_destino(
+            filas_existentes, claves_existentes = self.leer_destino(
                 destino,
                 campos,
             )
@@ -260,16 +260,16 @@ class RecategorizadorBase:
             claves_existentes_categoria[categoria] = claves_existentes
         return filas_existentes_categoria, claves_existentes_categoria
 
-    def _filas_nuevas(self, filas, campos, claves_existentes):
+    def filas_nuevas(self, filas, campos, claves_existentes):
         nuevas = []
         for fila in filas:
-            clave = self._clave_fila(fila, campos)
+            clave = self.clave_fila(fila, campos)
             if clave not in claves_existentes:
                 nuevas.append(fila)
                 claves_existentes.add(clave)
         return nuevas
 
-    def _guardar_destino(self, destino, campos, filas, tiene_filas_existentes):
+    def guardar_destino(self, destino, campos, filas, tiene_filas_existentes):
         with destino.open(
             "a" if tiene_filas_existentes else "w",
             encoding="utf-8",
@@ -284,7 +284,7 @@ class RecategorizadorBase:
                 escritor.writeheader()
             escritor.writerows(filas)
 
-    def _guardar_resultados(
+    def guardar_resultados(
         self,
         campos,
         filas_categoria,
@@ -297,7 +297,7 @@ class RecategorizadorBase:
         for categoria, filas in filas_categoria.items():
             destino = self.carpeta_salida / f"{categoria}_Neo4j.csv"
             filas_existentes = filas_existentes_categoria[categoria]
-            filas_nuevas = self._filas_nuevas(
+            filas_nuevas = self.filas_nuevas(
                 filas,
                 campos,
                 claves_existentes_categoria[categoria],
@@ -307,7 +307,7 @@ class RecategorizadorBase:
             if not filas_nuevas and destino.exists():
                 continue
 
-            self._guardar_destino(
+            self.guardar_destino(
                 destino,
                 campos,
                 filas_nuevas,
@@ -316,14 +316,14 @@ class RecategorizadorBase:
 
         return agregadas
 
-    def _mostrar_resumen(
+    def mostrar_resumen(
         self,
         filas,
         filas_por_categoria,
         total_recategorizadas,
         cambios_por_categoria,
         agregadas_por_categoria,
-    ):
+    ) -> None:
         print(f"Archivo procesado: {self.archivo_entrada}")
         print(f"Entradas procesadas: {len(filas)}")
         print(f"Entradas recategorizadas: {total_recategorizadas}")
@@ -342,21 +342,21 @@ class RecategorizadorBase:
             )
 
     def procesar(self):
-        campos, filas = self._leer_entrada()
+        campos, filas = self.leer_entrada()
         filas_categoria, total_recategorizadas, cambios_categoria = (
-            self._clasificar_filas(filas)
+            self.clasificar_filas(filas)
         )
-        filas_existentes, claves_existentes = self._leer_destinos(
+        filas_existentes, claves_existentes = self.leer_destinos(
             campos,
             filas_categoria,
         )
-        agregadas = self._guardar_resultados(
+        agregadas = self.guardar_resultados(
             campos,
             filas_categoria,
             filas_existentes,
             claves_existentes,
         )
-        self._mostrar_resumen(
+        self.mostrar_resumen(
             filas,
             filas_categoria,
             total_recategorizadas,

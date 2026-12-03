@@ -1,214 +1,323 @@
-import xml.etree.ElementTree as ET
+
 import re
+import xml.etree.ElementTree as ET
 import pandas as pd
 
+
 class EvaluadorDiccionarioPro:
+    NAMESPACE = {"mw": "http://www.mediawiki.org/xml/export-0.11/"}
+    ARCHIVO_SALIDA = "Analisis_Cobertura_Final2.xlsx"
+
+    COLUMNAS = [
+        "Palabra",
+        "Categoria",
+        "Traduccion",
+        "Idioma",
+        "Conjugaciones",
+        "Estado",
+    ]
+
+    CATEGORIAS_OBJETIVO = {
+        "Sustantivo": [r"{{-sust-", r"sustantivu"],
+        "Verbo": [r"{{-verb-", r"verbu"],
+        "Adjetivo": [r"{{-adj-", r"aggittivu"],
+        "Adverbio": [r"{{-adv-", r"avverbiu"],
+        "Articulo": [r"{{-art-", r"artìculu"],
+        "Pronombre": [r"{{-pron-", r"prunoma"],
+        "Conjuncion": [r"{{-conj-", r"cungiunzioni"],
+    }
+
+    DESINENCIAS_VERBOS = {
+        "ari": [
+            "u", "as", "a", "amu", "ati", "anu",
+            "ai", "asti", "au", "àmuru", "àstivu", "àranu",
+        ],
+        "eri": [
+            "u", "i", "i", "emu", "iti", "inu",
+            "ii", "isti", "ìu", "èmuru", "ìstivu", "èranu",
+        ],
+        "iri": [
+            "u", "i", "i", "imu", "iti", "inu",
+            "ii", "isti", "ìu", "ìmuru", "ìstivu", "ìranu",
+        ],
+    }
+
+    PATRON_ESPANOL = (
+        r"(?:spagnolu|{{es}})\s*:\s*"
+        r"(.*?)(?=\n|{{|\[\[Category:|$)"
+    )
+
+    PATRON_ITALIANO = (
+        r"(?:talianu|{{it}})\s*:\s*"
+        r"(.*?)(?=\n|{{|\[\[Category:|$)"
+    )
+
+    PAGINAS_EXCLUIDAS = ("MediaWiki", "Template")
+
     def __init__(self, ruta_xml):
         self.ruta = ruta_xml
-        # Filtros estrictos para evitar falsos positivos
-        self.categorias_objetivo = {
-            "Sustantivo": [r"{{-sust-", r"sustantivu"],
-            "Verbo": [r"{{-verb-", r"verbu"],
-            "Adjetivo": [r"{{-adj-", r"aggittivu"],
-            "Adverbio": [r"{{-adv-", r"avverbiu"],
-            "Articulo": [r"{{-art-", r"artìculu"],
-            "Pronombre": [r"{{-pron-", r"prunoma"],
-            "Conjuncion": [r"{{-conj-", r"cungiunzioni"]
-        }
-        
-        # Desinencias necesarias para calcular las conjugaciones automáticas
-        self.desinencias_verbos = {
-            "ari": ["u", "as", "a", "amu", "ati", "anu", "ai", "asti", "au", "àmuru", "àstivu", "àranu"],
-            "eri": ["u", "i", "i", "emu", "iti", "inu", "ii", "isti", "ìu", "èmuru", "ìstivu", "èranu"],
-            "iri": ["u", "i", "i", "imu", "iti", "inu", "ii", "isti", "ìu", "ìmuru", "ìstivu", "ìranu"]
-        }
 
-    def limpiar_traduccion(self, texto):
-        if not texto: return "Unknown"
-        # Eliminar etiquetas de Wiki, corchetes y llaves
-        limpio = re.sub(r'[\[\]{}#*]', '', texto).strip()
-        # Si tiene varias líneas, las unimos con comas
-        limpio = ", ".join([line.strip() for line in limpio.split('\n') if line.strip()])
-        
-        if len(limpio) < 2 or limpio.startswith(':'):
+    # --------------------------------------------------
+    # LECTURA Y LIMPIEZA
+    # --------------------------------------------------
+
+    def cargar_xml(self):
+        try:
+            return ET.parse(self.ruta).getroot()
+        except Exception as error:
+            print(f"Error al leer el archivo XML: {error}")
+            return None
+
+    @staticmethod
+    def limpiar_traduccion(texto):
+        if not texto:
             return "Unknown"
+
+        limpio = re.sub(r"[\[\]{}#*]", "", texto).strip()
+
+        lineas = [
+            linea.strip()
+            for linea in limpio.split("\n")
+            if linea.strip()
+        ]
+
+        limpio = ", ".join(lineas)
+
+        if len(limpio) < 2 or limpio.startswith(":"):
+            return "Unknown"
+
         return limpio
 
-    def extraer_y_evaluar_sin_filtro(self):
-        namespace = {'mw': 'http://www.mediawiki.org/xml/export-0.11/'}
-        try:
-            tree = ET.parse(self.ruta)
-            root = tree.getroot()
-        except Exception as e:
-            print(f"Error: {e}")
-            return
+    # --------------------------------------------------
+    # IDENTIFICACIÓN DE ENTRADAS
+    # --------------------------------------------------
+
+    def es_pagina_valida(self, titulo):
+        if not titulo:
+            return False
+
+        return not (
+            ":" in titulo
+            or "/" in titulo
+            or any(elemento in titulo for elemento in self.PAGINAS_EXCLUIDAS)
+        )
+
+    def detectar_categoria(self, texto):
+        if "{{-scn-}}" not in texto:
+            return None
+
+        for categoria, patrones in self.CATEGORIAS_OBJETIVO.items():
+            if any(
+                re.search(patron, texto, re.IGNORECASE)
+                for patron in patrones
+            ):
+                return categoria
+
+        return None
+
+    # --------------------------------------------------
+    # EXTRACCIÓN DE INFORMACIÓN
+    # --------------------------------------------------
+
+    def extraer_traduccion(self, texto):
+        traducciones_es = re.findall(
+            self.PATRON_ESPANOL,
+            texto,
+            re.IGNORECASE,
+        )
+
+        traducciones_it = re.findall(
+            self.PATRON_ITALIANO,
+            texto,
+            re.IGNORECASE,
+        )
+
+        if traducciones_es:
+            traduccion = self.limpiar_traduccion(
+                " / ".join(traducciones_es)
+            )
+            return traduccion, "Español"
+
+        if traducciones_it:
+            traduccion = self.limpiar_traduccion(
+                " / ".join(traducciones_it)
+            )
+            return traduccion, "Italiano"
+
+        return "Unknown", "Unknown"
+
+    def extraer_conjugaciones(self, palabra, categoria):
+        if categoria != "Verbo":
+            return ""
+
+        sufijo = palabra[-3:].lower()
+
+        if sufijo not in self.DESINENCIAS_VERBOS:
+            return ""
+
+        raiz = palabra[:-3]
+
+        formas = [
+            f"{raiz}{desinencia}"
+            for desinencia in self.DESINENCIAS_VERBOS[sufijo]
+        ]
+
+        return ", ".join(formas)
+
+    # --------------------------------------------------
+    # PROCESAMIENTO
+    # --------------------------------------------------
+
+    def procesar_pagina(self, pagina):
+        nodo_titulo = pagina.find("mw:title", self.NAMESPACE)
+
+        if nodo_titulo is None:
+            return None
+
+        palabra = nodo_titulo.text
+
+        if not self.es_pagina_valida(palabra):
+            return None
+
+        nodo = pagina.find("mw:revision/mw:text", self.NAMESPACE)
+        texto = nodo.text if nodo is not None else ""
+
+        if not texto:
+            return None
+
+        categoria = self.detectar_categoria(texto)
+
+        if categoria is None:
+            return None
+
+        traduccion, idioma = self.extraer_traduccion(texto)
+        conjugaciones = self.extraer_conjugaciones(
+            palabra,
+            categoria,
+        )
+
+        return {
+            "Palabra": palabra,
+            "Categoria": categoria,
+            "Traduccion": traduccion,
+            "Idioma": idioma,
+            "Conjugaciones": conjugaciones,
+            "Estado": "OK" if traduccion != "Unknown" else "FALTA",
+        }
+
+    def extraer_registros(self):
+        raiz = self.cargar_xml()
+
+        if raiz is None:
+            return None
 
         registros = []
-        
-        for page in root.findall('mw:page', namespace):
-            titulo = page.find('mw:title', namespace).text
-            # Filtro de seguridad para páginas que no son palabras
-            if any(x in titulo for x in [":", "/", "MediaWiki", "Template"]): continue
-            
-            texto_nodo = page.find('mw:revision/mw:text', namespace)
-            texto = texto_nodo.text if texto_nodo is not None else ""
-            
-            if texto and "{{-scn-}}" in texto:
-                categoria_final = "Otros"
-                for cat, patrones in self.categorias_objetivo.items():
-                    if any(re.search(patron, texto, re.IGNORECASE) for patron in patrones):
-                        categoria_final = cat
-                        break
-                
-                if categoria_final == "Otros": continue
 
-                res_tradu = "Unknown"
-                idioma_final = "Unknown"
-                # Buscamos TODAS las ocurrencias de español e italiano
-                match_es = re.findall(r"(?:spagnolu|{{es}})\s*:\s*(.*?)(?=\n|{{|\[\[Category:|$)", texto, re.IGNORECASE)
-                match_it = re.findall(r"(?:talianu|{{it}})\s*:\s*(.*?)(?=\n|{{|\[\[Category:|$)", texto, re.IGNORECASE)
+        for pagina in raiz.findall("mw:page", self.NAMESPACE):
+            registro = self.procesar_pagina(pagina)
 
-                if match_es:
-                    res_tradu = self.limpiar_traduccion(" / ".join(match_es))
-                    idioma_final = "Español"
-                elif match_it:
-                    res_tradu = self.limpiar_traduccion(" / ".join(match_it))
-                    idioma_final = "Italiano"
-
-                # --- NUEVO: EXTRAER CONJUGACIONES EN UNA SOLA COLUMNA ---
-                lista_conjugaciones = ""
-                if categoria_final == "Verbo":
-                    # Intentamos extraer la raíz del verbo buscando el formato clásico de desinencia en la wiki
-                    # Si termina en -ari, -eri o -iri, calculamos su raíz base de manera segura
-                    sufijo = titulo[-3:].lower()
-                    if sufijo in self.desinencias_verbos:
-                        raiz_calculada = titulo[:-3]
-                        formas = [f"{raiz_calculada}{des}" for des in self.desinencias_verbos[sufijo]]
-                        # Guardamos las formas encontradas unidas por comas
-                        lista_conjugaciones = ", ".join(formas)
-
-                registros.append({
-                    "Palabra": titulo,
-                    "Categoria": categoria_final,
-                    "Traduccion": res_tradu,
-                    "Idioma": idioma_final, 
-                    "Conjugaciones": lista_conjugaciones,
-                    "Estado": "OK" if res_tradu != "Unknown" else "FALTA"
-                })
+            if registro:
+                registros.append(registro)
 
         if not registros:
             print("No se encontraron datos.")
+            return None
+
+        return pd.DataFrame(registros, columns=self.COLUMNAS)
+
+    # --------------------------------------------------
+    # ESTADÍSTICAS Y EXPORTACIÓN
+    # --------------------------------------------------
+
+    @staticmethod
+    def crear_resumen(df):
+        resumen = (
+            df.groupby(["Categoria", "Estado"])
+            .size()
+            .unstack(fill_value=0)
+        )
+
+        for estado in ["OK", "FALTA"]:
+            if estado not in resumen.columns:
+                resumen[estado] = 0
+
+        resumen["Total"] = resumen["OK"] + resumen["FALTA"]
+
+        resumen["% Cobertura"] = (
+            resumen["OK"] / resumen["Total"]
+        ) * 100
+
+        return resumen
+
+    def guardar_excel(self, df, incluir_faltantes):
+        resumen = self.crear_resumen(df)
+
+        registros_ok = df[df["Estado"] == "OK"]
+        registros_faltantes = df[df["Estado"] == "FALTA"]
+
+        registros_por_categoria = (
+            df if incluir_faltantes else registros_ok
+        )
+
+        with pd.ExcelWriter(
+            self.ARCHIVO_SALIDA,
+            engine="openpyxl",
+        ) as writer:
+
+            resumen.to_excel(
+                writer,
+                sheet_name="ESTADISTICAS",
+            )
+
+            for categoria in self.CATEGORIAS_OBJETIVO:
+                datos = registros_por_categoria[
+                    registros_por_categoria["Categoria"] == categoria
+                ].sort_values("Palabra")
+
+                if not datos.empty:
+                    datos.to_excel(
+                        writer,
+                        sheet_name=categoria,
+                        index=False,
+                    )
+
+        return resumen, registros_ok, registros_faltantes
+
+    # --------------------------------------------------
+    # EJECUCIÓN
+    # --------------------------------------------------
+
+    def ejecutar(self, incluir_faltantes=False):
+        df = self.extraer_registros()
+
+        if df is None:
             return
 
-        df = pd.DataFrame(registros)
-        with pd.ExcelWriter("Analisis_Cobertura_Final2.xlsx", engine="openpyxl") as writer:
-            # Resumen estadístico
-            resumen = df.groupby(['Categoria', 'Estado']).size().unstack(fill_value=0)
-            for col in ['OK', 'FALTA']:
-                if col not in resumen: resumen[col] = 0
-            
-            resumen['Total'] = resumen['OK'] + resumen['FALTA']
-            resumen['% Cobertura'] = (resumen['OK'] / resumen['Total']) * 100
-            resumen.to_excel(writer, sheet_name="ESTADISTICAS")
+        resumen, registros_ok, registros_faltantes = (
+            self.guardar_excel(df, incluir_faltantes)
+        )
 
-            # Hojas por categorías (Mantienen tu estructura exacta, pero con la nueva columna)
-            for cat in self.categorias_objetivo.keys():
-                df_cat = df[df["Categoria"] == cat].sort_values("Palabra")
-                if not df_cat.empty:
-                    df_cat.to_excel(writer, sheet_name=cat, index=False)
-
-        print("✨ Archivo 'Analisis_Cobertura_Final.xlsx' generado.")
-        print("\n--- RESUMEN DE COBERTURA (Prioridad ES > IT) ---")
-        print(resumen[['OK', 'FALTA', '% Cobertura']])
-
-    def extraer_y_evaluar(self):
-        namespace = {'mw': 'http://www.mediawiki.org/xml/export-0.11/'}
-        try:
-            tree = ET.parse(self.ruta)
-            root = tree.getroot()
-        except Exception as e:
-            print(f"Error: {e}")
-            return
-
-        registros = []
-        for page in root.findall('mw:page', namespace):
-            titulo = page.find('mw:title', namespace).text
-            if any(x in titulo for x in [":", "/", "MediaWiki", "Template"]): continue
-            
-            texto_nodo = page.find('mw:revision/mw:text', namespace)
-            texto = texto_nodo.text if texto_nodo is not None else ""
-            
-            if texto and "{{-scn-}}" in texto:
-                categoria_final = "Otros"
-                for cat, patrones in self.categorias_objetivo.items():
-                    if any(re.search(patron, texto, re.IGNORECASE) for patron in patrones):
-                        categoria_final = cat
-                        break
-                
-                if categoria_final == "Otros": continue
-
-                res_tradu = "Unknown"
-                idioma_final = "Unknown"
-                match_es = re.findall(r"(?:spagnolu|{{es}})\s*:\s*(.*?)(?=\n|{{|\[\[Category:|$)", texto, re.IGNORECASE)
-                match_it = re.findall(r"(?:talianu|{{it}})\s*:\s*(.*?)(?=\n|{{|\[\[Category:|$)", texto, re.IGNORECASE)
-
-                if match_es:
-                    res_tradu = self.limpiar_traduccion(" / ".join(match_es))
-                    idioma_final = "Español"
-                elif match_it:
-                    res_tradu = self.limpiar_traduccion(" / ".join(match_it))
-                    idioma_final = "Italiano"
-
-                lista_conjugaciones = ""
-                if categoria_final == "Verbo":
-                    sufijo = titulo[-3:].lower()
-                    if sufijo in self.desinencias_verbos:
-                        raiz_calculada = titulo[:-3]
-                        formas = [f"{raiz_calculada}{des}" for des in self.desinencias_verbos[sufijo]]
-                        lista_conjugaciones = ", ".join(formas)
-
-                registros.append({
-                    "Palabra": titulo,
-                    "Categoria": categoria_final,
-                    "Traduccion": res_tradu,
-                    "Idioma": idioma_final, 
-                    "Conjugaciones": lista_conjugaciones,
-                    "Estado": "OK" if res_tradu != "Unknown" else "FALTA"
-                })
-
-        df = pd.DataFrame(registros)
-        
-        # --- LÓGICA DE FILTRADO PARA EXCEL ---
-        df_limpio = df[df["Estado"] == "OK"]
-        df_pendientes = df[df["Estado"] == "FALTA"]
-        
         print("\n--- RESUMEN DE PROCESAMIENTO ---")
         print(f"Total registros analizados: {len(df)}")
-        print(f"Registros OK (Guardados en pestañas): {len(df_limpio)}")
-        print(f"Registros con FALTA (Excluidos de pestañas): {len(df_pendientes)}")
-        
-        if not df_pendientes.empty:
-            print("\n⚠️ Los siguientes registros tienen estado 'FALTA' y han sido excluidos de los listados finales:")
-            print(df_pendientes[['Palabra', 'Categoria']].head(10).to_string(index=False))
-            print("... (y otros más)")
+        print(f"Registros OK: {len(registros_ok)}")
+        print(f"Registros con FALTA: {len(registros_faltantes)}")
 
-        with pd.ExcelWriter("Analisis_Cobertura_Final2.xlsx", engine="openpyxl") as writer:
-            # Estadística mantiene el df completo para que veas el panorama real
-            resumen = df.groupby(['Categoria', 'Estado']).size().unstack(fill_value=0)
-            for col in ['OK', 'FALTA']:
-                if col not in resumen: resumen[col] = 0
-            resumen['Total'] = resumen['OK'] + resumen['FALTA']
-            resumen['% Cobertura'] = (resumen['OK'] / resumen['Total']) * 100
-            resumen.to_excel(writer, sheet_name="ESTADISTICAS")
+        if not incluir_faltantes and not registros_faltantes.empty:
+            print("\nRegistros excluidos de las pestañas:")
+            print(
+                registros_faltantes[
+                    ["Palabra", "Categoria"]
+                ].head(10).to_string(index=False)
+            )
 
-            # Hojas por categorías: Solo los registros OK
-            for cat in self.categorias_objetivo.keys():
-                df_cat = df_limpio[df_limpio["Categoria"] == cat].sort_values("Palabra")
-                if not df_cat.empty:
-                    df_cat.to_excel(writer, sheet_name=cat, index=False)
+        print(f"\nArchivo generado: {self.ARCHIVO_SALIDA}")
+        print("\n--- RESUMEN DE COBERTURA (Prioridad ES > IT) ---")
+        print(resumen[["OK", "FALTA", "% Cobertura"]])
 
-        print("\n✨ Archivo 'Analisis_Cobertura_Final2.xlsx' generado con filtros aplicados.")
-        
+
 if __name__ == "__main__":
-    evaluador = EvaluadorDiccionarioPro("dataset/scnwiktionary-latest-pages-articles.xml")
-    evaluador.extraer_y_evaluar()
+    evaluador = EvaluadorDiccionarioPro(
+        "dataset/scnwiktionary-latest-pages-articles.xml"
+    )
+
+    evaluador.ejecutar()
