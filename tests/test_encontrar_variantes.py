@@ -79,11 +79,18 @@ def test_primera_palabra_es_la_principal(detector):
 
     resultados = detector.crear_resultados(grupos)
 
-    assert resultados == [{
-        "Palabra_principal": "libbirtinu",
-        "Variantes": "libirtinu, libirtinu2",
-        "Categoria": "Adjetivo",
-    }]
+    assert resultados == [
+        {
+            "Palabra_principal": "libbirtinu",
+            "Variantes": "libirtinu",
+            "Categoria": "Adjetivo",
+        },
+        {
+            "Palabra_principal": "libbirtinu",
+            "Variantes": "libirtinu2",
+            "Categoria": "Adjetivo",
+        },
+    ]
 
 
 def test_no_repite_palabras_iguales(detector):

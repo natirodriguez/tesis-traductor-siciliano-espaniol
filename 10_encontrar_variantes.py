@@ -70,11 +70,14 @@ class DetectorVariantesLinguisticas:
             if len(palabras) < 2:
                 continue
 
-            resultados.append({
-                "Palabra_principal": palabras[0],
-                "Variantes": ", ".join(palabras[1:]),
-                "Categoria": grupo["categoria"],
-            })
+            palabra_principal = palabras[0]
+
+            for variante in palabras[1:]:
+                resultados.append({
+                    "Palabra_principal": palabra_principal,
+                    "Variantes": variante,
+                    "Categoria": grupo["categoria"],
+                })
 
         return resultados
 
