@@ -29,7 +29,7 @@ class RecategorizadorAdverbio(RecategorizadorBase):
     )
 
     def detectar_categoria(self, fila):
-        traduccion = self._normalizar(fila.get("Traduccion"))
+        traduccion = self.normalizar(fila.get("Traduccion"))
 
         if self.es_verbo(traduccion, fila.get("Conjugaciones")):
             return "Verbo"

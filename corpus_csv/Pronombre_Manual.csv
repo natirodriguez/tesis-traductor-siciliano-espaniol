@@ -1,0 +1,65 @@
+Palabra,Categoria,Traduccion,Idioma,Conjugaciones,Estado
+eu,Pronombre,"yo",Español,,OK
+tu,Pronombre,"tú",Español,,OK
+iddu,Pronombre,"él",Español,,OK
+idda,Pronombre,"ella",Español,,OK
+nui,Pronombre,"nosotros, nosotras",Español,,OK
+vui,Pronombre,"vosotros, vosotras",Español,,OK
+iddi,Pronombre,"ellos, ellas",Español,,OK
+mi,Pronombre,"me, a mí",Español,,OK
+ti,Pronombre,"te, a ti",Español,,OK
+si,Pronombre,"se, a sí mismo",Español,,OK
+ci,Pronombre,"nos, a nosotros / le, a él/ella",Español,,OK
+vi,Pronombre,"os, a vosotros",Español,,OK
+lu,Pronombre,"lo, a él (acusativo)",Español,,OK
+la,Pronombre,"la, a ella (acusativo)",Español,,OK
+li,Pronombre,"los, las, a ellos/ellas (acusativo)",Español,,OK
+stu,Pronombre,"este, esta",Español,,OK
+ssu,Pronombre,"ese, esa",Español,,OK
+quiddu,Pronombre,"aquel, aquella",Español,,OK
+chistu,Pronombre,"este, esta (demostrativo)",Español,,OK
+chissu,Pronombre,"ese, esa (demostrativo)",Español,,OK
+chidu,Pronombre,"aquel, aquella (demostrativo)",Español,,OK
+meu,Pronombre,"mío, mía",Español,,OK
+tseu,Pronombre,"tuyo, tuya",Español,,OK
+suvranu,Pronombre,"suyo, suya",Español,,OK
+nostru,Pronombre,"nuestro, nuestra",Español,,OK
+vostru,Pronombre,"vuestro, vuestra",Español,,OK
+chi,Pronombre,"que, quien",Español,,OK
+cui,Pronombre,"quien, a quien",Español,,OK
+cù,Pronombre,"quién",Español,,OK
+tutti,Pronombre,"todo, todos",Español,,OK
+nenti,Pronombre,"nada",Español,,OK
+nulla,Pronombre,"nada",Español,,OK
+qualchedunu,Pronombre,"alguien, alguno",Español,,OK
+ognunu,Pronombre,"cada uno, todo el mundo",Español,,OK
+ognidunu,Pronombre,"cada uno",Español,,OK
+nuddu,Pronombre,"ninguno, nadie",Español,,OK
+vantri,Pronombre,"vosotros, vosotras",Español,,OK
+vatri,Pronombre,"vosotros, vosotras",Español,,OK
+nantri,Pronombre,"nosotros, nosotras",Español,,OK
+natri,Pronombre,"nosotros, nosotras",Español,,OK
+niatri,Pronombre,"nosotros, nosotras",Español,,OK
+niàutri,Pronombre,"nosotros, nosotras",Español,,OK
+niàvutri,Pronombre,"nosotros, nosotras",Español,,OK
+nuantri,Pronombre,"nosotros, nosotras",Español,,OK
+nuatri,Pronombre,"nosotros, nosotras",Español,,OK
+nuiatri,Pronombre,"nosotros, nosotras",Español,,OK
+nuiàutri,Pronombre,"nosotros, nosotras",Español,,OK
+nuiàvutri,Pronombre,"nosotros, nosotras",Español,,OK
+nuàutri,Pronombre,"nosotros, nosotras",Español,,OK
+nuàvutri,Pronombre,"nosotros, nosotras",Español,,OK
+nàutri,Pronombre,"nosotros, nosotras",Español,,OK
+nàvutri,Pronombre,"nosotros, nosotras",Español,,OK
+viatri,Pronombre,"vosotros, vosotras",Español,,OK
+viàutri,Pronombre,"vosotros, vosotras",Español,,OK
+viàvutri,Pronombre,"vosotros, vosotras",Español,,OK
+vuantri,Pronombre,"vosotros, vosotras",Español,,OK
+vuatri,Pronombre,"vosotros, vosotras",Español,,OK
+vuiatri,Pronombre,"vosotros, vosotras",Español,,OK
+vuiàutri,Pronombre,"vosotros, vosotras",Español,,OK
+vuiàvutri,Pronombre,"vosotros, vosotras",Español,,OK
+vuàutri,Pronombre,"vosotros, vosotras",Español,,OK
+vuàvutri,Pronombre,"vosotros, vosotras",Español,,OK
+vàutri,Pronombre,"vosotros, vosotras",Español,,OK
+vàvutri,Pronombre,"vosotros, vosotras",Español,,OK

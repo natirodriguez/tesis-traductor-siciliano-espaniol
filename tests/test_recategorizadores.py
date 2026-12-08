@@ -1,20 +1,11 @@
-import importlib.util
 import unittest
-from pathlib import Path
 
 
-ROOT = Path(__file__).resolve().parents[1]
+from project_module_loader import load_project_module
 
 
 def load_recategorizador(nombre_archivo, nombre_clase):
-    ruta = ROOT / nombre_archivo
-    especificacion = importlib.util.spec_from_file_location(
-        nombre_clase,
-        ruta,
-    )
-    modulo = importlib.util.module_from_spec(especificacion)
-    especificacion.loader.exec_module(modulo)
-    return getattr(modulo, nombre_clase)()
+    return getattr(load_project_module(nombre_archivo), nombre_clase)()
 
 
 class TestRecategorizadores(unittest.TestCase):
@@ -45,13 +36,13 @@ class TestRecategorizadores(unittest.TestCase):
     def test_all_recategorizadores_detect_articles_and_verbs(self):
         for recategorizador in self.recategorizadores.values():
             self.assertEqual(
-                recategorizador._detectar_categoria(
+                recategorizador.detectar_categoria(
                     {"Traduccion": "la", "Conjugaciones": ""}
                 ),
                 "Articulo",
             )
             self.assertEqual(
-                recategorizador._detectar_categoria(
+                recategorizador.detectar_categoria(
                     {"Traduccion": "participio", "Conjugaciones": ""}
                 ),
                 "Verbo",
@@ -61,7 +52,7 @@ class TestRecategorizadores(unittest.TestCase):
         recategorizador = self.recategorizadores["Adjetivo"]
         for palabra in ("acitizza", "aggittivu", "prunomi", "grecu anticu"):
             self.assertEqual(
-                recategorizador._detectar_categoria(
+                recategorizador.detectar_categoria(
                     {"Palabra": palabra, "Traduccion": "descripción"}
                 ),
                 "Sustantivo",
@@ -70,7 +61,7 @@ class TestRecategorizadores(unittest.TestCase):
     def test_adjective_recategorizador_preserves_mixed_language_word(self):
         recategorizador = self.recategorizadores["Adjetivo"]
         self.assertEqual(
-            recategorizador._detectar_categoria(
+            recategorizador.detectar_categoria(
                 {"Palabra": "grecu", "Traduccion": "griego / idioma griego"}
             ),
             "Adjetivo",
@@ -88,7 +79,7 @@ class TestRecategorizadores(unittest.TestCase):
         )
         for palabra, traduccion in examples:
             self.assertEqual(
-                recategorizador._detectar_categoria(
+                recategorizador.detectar_categoria(
                     {"Palabra": palabra, "Traduccion": traduccion}
                 ),
                 "Adverbio",
@@ -97,24 +88,24 @@ class TestRecategorizadores(unittest.TestCase):
     def test_adjective_recategorizador_detects_article_and_pronoun(self):
         recategorizador = self.recategorizadores["Adjetivo"]
         self.assertEqual(
-            recategorizador._detectar_categoria({"Traduccion": "la"}),
+            recategorizador.detectar_categoria({"Traduccion": "la"}),
             "Articulo",
         )
         self.assertEqual(
-            recategorizador._detectar_categoria({"Traduccion": "vosotros, vosotras"}),
+            recategorizador.detectar_categoria({"Traduccion": "vosotros, vosotras"}),
             "Pronombre",
         )
 
     def test_noun_recategorizador_keeps_noun_false_positive_as_noun(self):
         recategorizador = self.recategorizadores["Sustantivo"]
         self.assertEqual(
-            recategorizador._detectar_categoria(
+            recategorizador.detectar_categoria(
                 {"Traduccion": "líder de la pandilla"}
             ),
             "Sustantivo",
         )
         self.assertEqual(
-            recategorizador._detectar_categoria(
+            recategorizador.detectar_categoria(
                 {"Traduccion": "holgazán, gandul, haragán"}
             ),
             "Adjetivo",
@@ -136,7 +127,7 @@ class TestRecategorizadores(unittest.TestCase):
         )
         for palabra, traduccion in rows:
             self.assertEqual(
-                recategorizador._detectar_categoria(
+                recategorizador.detectar_categoria(
                     {
                         "Palabra": palabra,
                         "Traduccion": traduccion,
@@ -163,7 +154,7 @@ class TestRecategorizadores(unittest.TestCase):
         )
         for palabra, traduccion, categoria in expected:
             self.assertEqual(
-                recategorizador._detectar_categoria(
+                recategorizador.detectar_categoria(
                     {
                         "Palabra": palabra,
                         "Traduccion": traduccion,
@@ -210,7 +201,7 @@ class TestRecategorizadores(unittest.TestCase):
         for palabra, traduccion, categoria in expected:
             with self.subTest(palabra=palabra):
                 self.assertEqual(
-                    recategorizador._detectar_categoria(
+                    recategorizador.detectar_categoria(
                         {
                             "Palabra": palabra,
                             "Traduccion": traduccion,
@@ -221,17 +212,12 @@ class TestRecategorizadores(unittest.TestCase):
                 )
 
     def test_conjugation_labels_require_exact_form_count(self):
-        especificacion = importlib.util.spec_from_file_location(
-            "conjugaciones",
-            ROOT / "conjugaciones.py",
-        )
-        modulo = importlib.util.module_from_spec(especificacion)
-        especificacion.loader.exec_module(modulo)
+        modulo = load_project_module("08_conjugaciones.py")
         formas = ",".join(f"forma{i}" for i in range(12))
-        etiquetada = modulo.etiquetar_celda(formas)
+        etiquetada = modulo.etiquetar_conjugaciones(formas, 2)
         self.assertEqual(len(etiquetada.split(";")), 12)
         with self.assertRaises(ValueError):
-            modulo.etiquetar_celda("forma1, forma2")
+            modulo.etiquetar_conjugaciones("forma1, forma2", 2)
 
 
 if __name__ == "__main__":

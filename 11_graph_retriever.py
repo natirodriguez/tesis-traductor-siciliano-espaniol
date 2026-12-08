@@ -70,8 +70,7 @@ class GraphRetriever:
 
     def buscar_en_csv(self, termino_norm):
         """
-        [ETAPA DE RECUPERACIÓN - FALLBACK LOCAL]
-        Recuperación alternada desde los archivos CSV locales en caso de que Neo4j no esté disponible.
+        Recuperación de respaldo desde los archivos CSV locales.
         """
         carpeta = os.path.join(os.path.dirname(__file__), "corpus_csv_depurado")
         archivos = [
@@ -81,6 +80,7 @@ class GraphRetriever:
             os.path.join(carpeta, "Adverbio_Neo4j.csv"),
             os.path.join(carpeta, "Articulo_Neo4j.csv"),
             os.path.join(carpeta, "Pronombre_Neo4j.csv"),
+            os.path.join(os.path.dirname(__file__), "corpus_csv", "Modismos_Manual.csv"),
         ]
 
         resultados = []
@@ -114,7 +114,7 @@ class GraphRetriever:
         if not query:
             raise ValueError(f"La consulta '{tipo_query}' no existe.")
 
-        # El CSV sólo se utiliza cuando Neo4j no está disponible.
+        # Usar el CSV local si Neo4j no está disponible.
         if self.driver is None:
             return self.buscar_en_csv(termino_norm)
 
@@ -123,6 +123,8 @@ class GraphRetriever:
 
         # 2. Filtrar los resultados recuperados
         datos_filtrados = self.filtrar_resultados(datos, termino_norm, tipo_query)
+        if not datos_filtrados and tipo_query == "buscar_modismo":
+            datos_filtrados = self.buscar_en_csv(termino_norm)
         return datos_filtrados
 
     def buscar_en_neo4j(self, query, termino_raw, termino_norm, tipo_query):

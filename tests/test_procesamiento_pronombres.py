@@ -1,17 +1,11 @@
 import csv
-import importlib.util
 import tempfile
 import unittest
 from pathlib import Path
 
+from project_module_loader import load_project_module
 
-ROOT = Path(__file__).resolve().parents[1]
-SPEC = importlib.util.spec_from_file_location(
-    "procesamiento_pronombres",
-    ROOT / "09_procesamiento_pronombres.py",
-)
-MODULO = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(MODULO)
+MODULO = load_project_module("09_procesamiento_pronombres.py")
 
 
 class TestProcesamientoPronombres(unittest.TestCase):

@@ -1,4 +1,6 @@
-from graph_retriever import GraphRetriever
+from project_module_loader import load_project_module
+
+GraphRetriever = load_project_module("11_graph_retriever.py").GraphRetriever
 
 CASES = [
     {

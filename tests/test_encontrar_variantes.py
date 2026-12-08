@@ -1,15 +1,9 @@
 import csv
-import importlib.util
-from pathlib import Path
 import pytest
 
-ROOT = Path(__file__).resolve().parents[1]
-SPEC = importlib.util.spec_from_file_location(
-    "encontrar_variantes",
-    ROOT / "10_encontrar_variantes.py",
-)
-MODULO = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(MODULO)
+from project_module_loader import load_project_module
+
+MODULO = load_project_module("10_encontrar_variantes.py")
 
 
 

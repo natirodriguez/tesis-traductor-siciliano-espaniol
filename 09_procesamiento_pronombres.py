@@ -2,11 +2,15 @@
 import csv
 from pathlib import Path
 
-def procesar_pronombres():
+def procesar_pronombres(ruta_manual=None, ruta_destino=None):
     raiz = Path(__file__).resolve().parent
 
-    ruta_manual = raiz / "corpus_csv" / "Pronombre_Manual.csv"
-    ruta_destino = raiz / "corpus_csv_depurado" / "Pronombre_Neo4j.csv"
+    ruta_manual = Path(ruta_manual) if ruta_manual else (
+        raiz / "corpus_csv" / "Pronombre_Manual.csv"
+    )
+    ruta_destino = Path(ruta_destino) if ruta_destino else (
+        raiz / "corpus_csv_depurado" / "Pronombre_Neo4j.csv"
+    )
 
     with ruta_manual.open(encoding="utf-8-sig", newline="") as archivo:
         lector = csv.DictReader(archivo)

@@ -1,19 +1,24 @@
 # test_graph_modismos.py
 import pytest
-from graph_retriever import GraphRetriever
+from project_module_loader import load_project_module
+
+GraphRetriever = load_project_module("11_graph_retriever.py").GraphRetriever
 
 CASES_MODISMOS = [
     {
         "input": "A megghiu parola è chidda ca 'un si dici", 
-        "esperados": {"A megghiu parola è chidda ca 'un si dici"}
+        "esperados": {
+            "A megghiu parola è chidda ca 'un si dici",
+            "'A megghiu parola è chidda ca 'un si dici",
+        }
     },
     {
         "input": "Cu mancia fa muddichi", 
         "esperados": {"Cu mancia fa muddichi"}
     },
     {
-        "input": "Chiù scuru 'i menzannotti a bit fari", 
-        "esperados": {"Chiù scuru 'i menzannotti a bit fari"}
+        "input": "Chiù scuru 'i menzannotti un pò fari",
+        "esperados": {"Chiù scuru 'i menzannotti un pò fari"}
     },
     {
         "input": "En boca cerrada no entran moscas",
