@@ -22,11 +22,12 @@ QUERIES = {
 
     # Búsqueda de Modismos / Expresiones basadas en la estructura real del grafo (Relaciones)
     "buscar_modismo": """
-        MATCH p = (n:Palabra)-[r:RELACIONADO_CON]-(m:Palabra)
+        MATCH (n:Palabra)
         WHERE toLower(n.Palabra) CONTAINS toLower($termino)
            OR toLower(n.Traduccion) CONTAINS toLower($termino)
-           OR toLower(m.Palabra) CONTAINS toLower($termino)
-           OR toLower(m.Traduccion) CONTAINS toLower($termino)
-        RETURN n.Palabra AS Termino, n.Traduccion AS Traduccion, collect(m.Palabra) AS Relacionados
+           OR toLower(coalesce(n.Conjugaciones, '')) CONTAINS toLower($termino)
+        OPTIONAL MATCH (n)-[:RELACIONADO_CON]-(m:Palabra)
+        RETURN n.Palabra AS Termino, n.Traduccion AS Traduccion,
+               collect(DISTINCT m.Palabra) AS Relacionados
     """
 }

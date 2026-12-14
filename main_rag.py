@@ -9,7 +9,7 @@ def main():
     # 2. Definimos una prueba rápida
     # Usamos una palabra que existe en el corpus local
     termino_prueba = "A megghiu parola è chidda ca un si dici"
-    
+    #termino_prueba = "Cu nesci, arrinesci"
     print(f"--- Consultando grafo por: {termino_prueba} ---")
     
     # 3. Ejecutamos la búsqueda (usando la key definida en queries.py)
@@ -21,9 +21,10 @@ def main():
             print(f"Palabra: {item['Termino']}")
             print(f"Traducción: {item['Traduccion']}")
             if 'Relacionados' in item:
-                print(f"Relacionados: {item['Relacionados']}")
+                print(f"Palabras relacionadas en proverbios: {item['Relacionados']}")
             else:
-                print("Relacionados: []")
+                print("Palabras relacionadas en proverbios: []")
+            print("---")
     else:
         print("No se encontraron resultados o hubo un error.")
     

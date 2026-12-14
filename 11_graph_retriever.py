@@ -80,7 +80,7 @@ class GraphRetriever:
             os.path.join(carpeta, "Adverbio_Neo4j.csv"),
             os.path.join(carpeta, "Articulo_Neo4j.csv"),
             os.path.join(carpeta, "Pronombre_Neo4j.csv"),
-            os.path.join(os.path.dirname(__file__), "corpus_csv", "Modismos_Manual.csv"),
+            os.path.join(os.path.dirname(__file__), "corpus_csv", "Proverbios_manual.csv"),
         ]
 
         resultados = []
@@ -116,15 +116,30 @@ class GraphRetriever:
 
         # Usar el CSV local si Neo4j no está disponible.
         if self.driver is None:
-            return self.buscar_en_csv(termino_norm)
+            resultados = self.buscar_en_csv(termino_norm)
+            if resultados or tipo_query != "buscar_modismo":
+                return resultados
+            return self.buscar_modismo_en_csv_por_tokens(termino_norm)
 
         # 1. Recuperación en Neo4j
         datos = self.buscar_en_neo4j(query, termino, termino_norm, tipo_query)
 
         # 2. Filtrar los resultados recuperados
-        datos_filtrados = self.filtrar_resultados(datos, termino_norm, tipo_query)
-        if not datos_filtrados and tipo_query == "buscar_modismo":
-            datos_filtrados = self.buscar_en_csv(termino_norm)
+        if tipo_query == "buscar_modismo":
+            datos_filtrados = []
+            vistos = set()
+            candidatos = (
+                datos
+                + self.buscar_en_csv(termino_norm)
+                + self.buscar_modismo_en_csv_por_tokens(termino_norm)
+            )
+            for resultado in candidatos:
+                clave = (resultado.get("Termino"), resultado.get("Traduccion"))
+                if clave not in vistos:
+                    vistos.add(clave)
+                    datos_filtrados.append(resultado)
+        else:
+            datos_filtrados = self.filtrar_resultados(datos, termino_norm, tipo_query)
         return datos_filtrados
 
     def buscar_en_neo4j(self, query, termino_raw, termino_norm, tipo_query):
@@ -139,7 +154,7 @@ class GraphRetriever:
                 resultado = session.run(query, termino=var).data()
                 if resultado: return resultado
 
-        # Si es modismo, intentar búsqueda por tokens como último recurso
+        # Si es un proverbio, intenta buscar por tokens como último recurso
         if tipo_query == 'buscar_modismo':
             return self.buscar_modismo_por_tokens(query, termino_norm)
         
@@ -187,11 +202,73 @@ class GraphRetriever:
         return variantes
 
     def buscar_modismo_por_tokens(self, query, termino_norm):
-        """Lógica especializada para modismos."""
+        """Lógica especializada para proverbios."""
         tokens = sorted(set(re.findall(r"\w+", termino_norm)), key=lambda x: -len(x))
+        resultados = {}
         with self.driver.session() as session:
             for tok in tokens:
                 if len(tok) >= 3:
-                    resultado = session.run(query, termino=tok).data()
-                    if resultado: return resultado
-        return []
+                    for resultado in session.run(query, termino=tok).data():
+                        clave = (resultado.get("Termino"), resultado.get("Traduccion"))
+                        if clave not in resultados:
+                            resultados[clave] = resultado
+                        else:
+                            relacionados = resultados[clave].get("Relacionados", [])
+                            relacionados.extend(resultado.get("Relacionados", []))
+                            resultados[clave]["Relacionados"] = list(dict.fromkeys(relacionados))
+        return list(resultados.values())
+
+    def buscar_modismo_en_csv_por_tokens(self, termino_norm):
+        """Busca tokens en artículos, pronombres y formas verbales locales."""
+        tokens = set(re.findall(r"\w+", termino_norm))
+        carpeta = os.path.join(os.path.dirname(__file__), "corpus_csv_depurado")
+        if not tokens:
+            return []
+
+        resultados = []
+        vistos = set()
+        rutas_gramaticales = [
+            os.path.join(carpeta, "Articulo_Neo4j.csv"),
+            os.path.join(carpeta, "Pronombre_Neo4j.csv"),
+        ]
+        for ruta in rutas_gramaticales:
+            if not os.path.exists(ruta):
+                continue
+            with open(ruta, encoding="utf-8-sig") as fh:
+                for row in csv.DictReader(fh):
+                    palabra = self.normalizar_termino(row.get("Palabra", ""))
+                    traduccion = self.normalizar_termino(row.get("Traduccion", ""))
+                    palabras_traduccion = set(re.findall(r"\w+", traduccion))
+                    if tokens.intersection({palabra} | palabras_traduccion):
+                        resultado = {
+                            "Termino": row.get("Palabra", ""),
+                            "Traduccion": row.get("Traduccion", ""),
+                            "Relacionados": [],
+                        }
+                        clave = (resultado["Termino"], resultado["Traduccion"])
+                        if clave not in vistos:
+                            vistos.add(clave)
+                            resultados.append(resultado)
+
+        ruta_verbos = os.path.join(carpeta, "Verbo_Conjugado_Neo4j.csv")
+        if os.path.exists(ruta_verbos):
+            tokens_verbales = {token for token in tokens if len(token) >= 3}
+            with open(ruta_verbos, encoding="utf-8-sig") as fh:
+                for row in csv.DictReader(fh):
+                    formas = {
+                        self.normalizar_termino(forma.split(":", 1)[-1])
+                        for forma in row.get("Conjugaciones", "").split(";")
+                        if forma.strip()
+                    }
+                    palabra = self.normalizar_termino(row.get("Palabra", ""))
+                    if tokens_verbales.intersection(formas | {palabra}):
+                        resultado = {
+                            "Termino": row.get("Palabra", ""),
+                            "Traduccion": row.get("Traduccion", ""),
+                            "Relacionados": [],
+                        }
+                        clave = (resultado["Termino"], resultado["Traduccion"])
+                        if clave not in vistos:
+                            vistos.add(clave)
+                            resultados.append(resultado)
+        return resultados
