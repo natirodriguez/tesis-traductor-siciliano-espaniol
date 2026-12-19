@@ -36,7 +36,6 @@ def configurar_logging():
         )
     )
     logger.addHandler(handler)
-    logger.info("Log diario: %s", ruta_log)
     return logger
 
 
@@ -286,24 +285,13 @@ class InterfazConsola:
         idioma_origen, idioma_destino = self.integrador.DIRECCIONES[direccion]
         es_modismo = self._es_consulta_modismo(termino, direccion)
         tipo_recuperacion = "buscar_modismo" if es_modismo else direccion
-        estrategia = (
-            "CONTAINS de frase; respaldo por tokens exactos, conjugaciones "
-            "y desdoblamiento de clíticos"
-            if es_modismo
-            else (
-                "coincidencia exacta de término"
-                if direccion == "siciliano_a_espanol"
-                else "CONTAINS de traducción"
-            )
-        )
         logger.info(
             "Nueva corrida: consulta=%r; dirección=%s -> %s; "
-            "dirección_detectada=%s; estrategia=%s",
+            "dirección_detectada=%s",
             termino,
             idioma_origen,
             idioma_destino,
             direccion,
-            estrategia,
         )
 
         print(f"\nConsulta: {termino}")
@@ -313,11 +301,7 @@ class InterfazConsola:
             resultados = self.integrador.recuperar_informacion(
                 termino, tipo_recuperacion
             )
-            logger.info(
-                "Recuperación completada: estrategia=%s; hallazgos=%d",
-                estrategia,
-                len(resultados),
-            )
+            logger.info("Recuperación completada: hallazgos=%d", len(resultados))
             tokens_sin_coincidencia = None
             if es_modismo:
                 tokens_sin_coincidencia = self._registrar_traza_modismo(
@@ -353,13 +337,12 @@ class InterfazConsola:
         print("""============================================================
     TRADUCTOR SICILIANO - ESPAÑOL
 ============================================================
-Escribí una consulta en lenguaje natural.
-    Ejemplos:
+Escriba su consulta. Ejemplos:
     ¿Qué significa beddu?
     ¿Cómo se dice casa en siciliano?
     ¿Cómo se dice beddu en español?
 
-    Escribí 'ayuda' para ver los ejemplos o 'salir' para terminar.""")
+    Escribe 'ayuda' para ver los ejemplos o 'salir' para terminar.""")
         try:
             while True:
                 consulta = input("\nConsulta> ").strip()
@@ -395,7 +378,6 @@ Escribí una consulta en lenguaje natural.
 
 def main():
     configurar_logging()
-    logger.info("Inicio de la aplicación.")
     interfaz = InterfazConsola()
     interfaz.integrador.modelo.cargar_modelo()
     interfaz.ejecutar()
