@@ -8,8 +8,9 @@ def main():
     
     # 2. Definimos una prueba rápida
     # Usamos una palabra que existe en el corpus local
-    termino_prueba = "A megghiu parola è chidda ca un si dici"
+    termino_prueba = "Chiù scuru 'i menzannotti un pò fari"
     #termino_prueba = "Cu nesci, arrinesci"
+    retriever.mostrar_pasos_normalizacion(termino_prueba)
     print(f"--- Consultando grafo por: {termino_prueba} ---")
     
     # 3. Ejecutamos la búsqueda (usando la key definida en queries.py)

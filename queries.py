@@ -28,6 +28,32 @@ QUERIES = {
            OR toLower(coalesce(n.Conjugaciones, '')) CONTAINS toLower($termino)
         OPTIONAL MATCH (n)-[:RELACIONADO_CON]-(m:Palabra)
         RETURN n.Palabra AS Termino, n.Traduccion AS Traduccion,
-               collect(DISTINCT m.Palabra) AS Relacionados
+               collect(DISTINCT m.Palabra) AS Relacionados,
+               CASE
+                   WHEN toLower(n.Palabra) CONTAINS toLower($termino)
+                       THEN 'Palabra'
+                   WHEN toLower(n.Traduccion) CONTAINS toLower($termino)
+                       THEN 'Traduccion'
+                   ELSE 'Conjugaciones'
+               END AS CampoCoincidencia,
+               'CONTAINS' AS MetodoCoincidencia,
+               $termino AS TextoCoincidente
+    """,
+
+    "buscar_modismo_por_tokens": """
+        MATCH (n:Palabra)
+        WHERE toLower(n.Palabra) = toLower($termino)
+           OR (size($termino) >= 3
+               AND any(forma IN split(toLower(coalesce(n.Conjugaciones, '')), ';')
+                       WHERE trim(last(split(forma, ':'))) = toLower($termino)))
+        RETURN n.Palabra AS Termino, n.Traduccion AS Traduccion,
+               [] AS Relacionados,
+               CASE
+                   WHEN toLower(n.Palabra) = toLower($termino)
+                       THEN 'Palabra'
+                   ELSE 'Conjugaciones'
+               END AS CampoCoincidencia,
+               'EXACTO' AS MetodoCoincidencia,
+               $termino AS TextoCoincidente
     """
 }

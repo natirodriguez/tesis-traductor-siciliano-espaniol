@@ -1,4 +1,5 @@
 import csv
+import logging
 import os
 import sys
 import unicodedata
@@ -8,6 +9,8 @@ from neo4j import GraphDatabase
 from neo4j.exceptions import Neo4jError
 
 from queries import QUERIES
+
+logger = logging.getLogger("sicesp")
 
 # Importamos tu configuración desde el archivo config.py que mencionaste
 sys.path.append(os.path.abspath(os.path.dirname(__file__)))
@@ -26,9 +29,11 @@ class GraphRetriever:
                 connection_acquisition_timeout=60,
             )
             self.driver.verify_connectivity()
+            logger.info("Neo4j: conexión establecida correctamente.")
             print("--- Conectado a Neo4j correctamente ---")
-        except Exception as exc:
-            print(f"Neo4j no disponible, se usará CSV local: {exc}")
+        except Exception:
+            logger.exception("Neo4j no disponible; se usará el corpus CSV local.")
+            print("Neo4j no disponible; se usará el corpus CSV local.")
             if self.driver is not None:
                 self.driver.close()
             self.driver = None
@@ -37,36 +42,51 @@ class GraphRetriever:
         if self.driver is not None:
             self.driver.close()
 
-    def normalizar_termino(self, termino):
-        """
-        [ETAPA DE PROCESAMIENTO INTERMEDIO]
-        Normalización previa del término: limpieza de espacios, 
-        estandarización a minúsculas, remoción de tildes, apóstrofes 
-        y signos de puntuación (puntos, comas, etc.).
-        """
+    def _pasos_normalizacion(self, termino):
         if not termino:
-            return ""
-        
-        # 1. Estandarizar a minúsculas y quitar espacios extremos
-        termino_limpio = termino.strip().lower()
-        
-        # 2. Normalizar distintos tipos de apóstrofes o comillas simples comunes (' ’ `)
-        for apotrofe in ["'", "’", "`"]:
-            termino_limpio = termino_limpio.replace(apotrofe, "")
+            return [
+                ("Entrada", termino or ""),
+                ("Minúsculas y recorte de bordes", ""),
+                ("Eliminación de apóstrofos y normalización de ç", ""),
+                ("Eliminación de puntuación", ""),
+                ("Descomposición Unicode (NFD) y eliminación de marcas", ""),
+                ("Normalización de espacios", ""),
+            ]
 
-        termino_limpio = termino_limpio.replace("ç", "c")
-            
-        # 3. Remover signos de puntuación comunes (puntos, comas, exclamaciones, interrogaciones)
-        termino_limpio = re.sub(r'[.,;?!¿¡:]', '', termino_limpio)
-        
-        # 4. Remover tildes para robustecer la búsqueda
-        termino_sin_tildes = ''.join(
-            c for c in unicodedata.normalize('NFD', termino_limpio)
+        termino_limpio = termino.strip().lower()
+        despues_de_apostrofos = termino_limpio
+        for apotrofe in ["'", "’", "`"]:
+            despues_de_apostrofos = despues_de_apostrofos.replace(apotrofe, "")
+
+        despues_de_apostrofos = despues_de_apostrofos.replace("ç", "c")
+        sin_puntuacion = re.sub(r'[.,;?!¿¡:]', '', despues_de_apostrofos)
+        sin_marcas = ''.join(
+            c for c in unicodedata.normalize('NFD', sin_puntuacion)
             if unicodedata.category(c) != 'Mn'
         )
-        
-        # Limpiar espacios múltiples que puedan haber quedado tras remover puntuación
-        return " ".join(termino_sin_tildes.split())
+        normalizado = " ".join(sin_marcas.split())
+
+        return [
+            ("Entrada", termino),
+            ("Minúsculas y recorte de bordes", termino_limpio),
+            ("Eliminación de apóstrofos y normalización de ç", despues_de_apostrofos),
+            ("Eliminación de puntuación", sin_puntuacion),
+            ("Descomposición Unicode (NFD) y eliminación de marcas", sin_marcas),
+            ("Normalización de espacios", normalizado),
+        ]
+
+    def normalizar_termino(self, termino):
+        """Normaliza un término para las búsquedas."""
+        return self._pasos_normalizacion(termino)[-1][1]
+
+    def mostrar_pasos_normalizacion(self, termino):
+        """Imprime las etapas aplicadas a un término y devuelve su forma final."""
+        pasos = self._pasos_normalizacion(termino)
+        print("--- Pasos de normalización ---")
+        print(f"Entrada cruda: {pasos[0][1]!r}")
+        for indice, (etapa, forma) in enumerate(pasos[1:], start=1):
+            print(f"{indice}. {etapa}: {forma!r}")
+        return pasos[-1][1]
 
     def buscar_en_csv(self, termino_norm):
         """
@@ -92,18 +112,36 @@ class GraphRetriever:
                 for row in reader:
                     palabra_csv = self.normalizar_termino(row.get("Palabra", ""))
                     traduccion_csv = self.normalizar_termino(row.get("Traduccion", ""))
+                    relacionados = [
+                        valor.strip()
+                        for columna, valor in row.items()
+                        if columna and columna.startswith("Relacion_")
+                        and valor and valor.strip()
+                    ]
                     
                     if termino_norm == palabra_csv:
                         resultados.append({
                             "Termino": row.get("Palabra", ""),
                             "Traduccion": row.get("Traduccion", ""),
-                            "Relacionados": []
+                            "Relacionados": relacionados,
+                            "Coincidencias": [{
+                                "token_entrada": termino_norm,
+                                "texto_buscado": termino_norm,
+                                "campo": "Palabra",
+                                "metodo": "igualdad",
+                            }],
                         })
                     elif termino_norm in traduccion_csv:
                         resultados.append({
                             "Termino": row.get("Palabra", ""),
                             "Traduccion": row.get("Traduccion", ""),
-                            "Relacionados": []
+                            "Relacionados": relacionados,
+                            "Coincidencias": [{
+                                "token_entrada": termino_norm,
+                                "texto_buscado": termino_norm,
+                                "campo": "Traduccion",
+                                "metodo": "CONTAINS",
+                            }],
                         })
         return resultados
 
@@ -117,30 +155,54 @@ class GraphRetriever:
         # Usar el CSV local si Neo4j no está disponible.
         if self.driver is None:
             resultados = self.buscar_en_csv(termino_norm)
-            if resultados or tipo_query != "buscar_modismo":
+            if tipo_query != "buscar_modismo":
                 return resultados
-            return self.buscar_modismo_en_csv_por_tokens(termino_norm)
+            candidatos = resultados + self.buscar_modismo_en_csv_por_tokens(
+                termino
+            )
+            return self.combinar_resultados_modismo(candidatos)
 
         # 1. Recuperación en Neo4j
         datos = self.buscar_en_neo4j(query, termino, termino_norm, tipo_query)
 
         # 2. Filtrar los resultados recuperados
         if tipo_query == "buscar_modismo":
-            datos_filtrados = []
-            vistos = set()
             candidatos = (
                 datos
                 + self.buscar_en_csv(termino_norm)
-                + self.buscar_modismo_en_csv_por_tokens(termino_norm)
+                + self.buscar_modismo_en_csv_por_tokens(termino)
             )
-            for resultado in candidatos:
-                clave = (resultado.get("Termino"), resultado.get("Traduccion"))
-                if clave not in vistos:
-                    vistos.add(clave)
-                    datos_filtrados.append(resultado)
+            datos_filtrados = self.combinar_resultados_modismo(candidatos)
         else:
             datos_filtrados = self.filtrar_resultados(datos, termino_norm, tipo_query)
         return datos_filtrados
+
+    @staticmethod
+    def combinar_resultados_modismo(candidatos):
+        """Deduplica los hallazgos y conserva todas sus relaciones."""
+        resultados = []
+        indices_por_clave = {}
+        for resultado in candidatos:
+            clave = (resultado.get("Termino"), resultado.get("Traduccion"))
+            if clave not in indices_por_clave:
+                indices_por_clave[clave] = len(resultados)
+                resultados.append(resultado)
+                continue
+
+            existentes = resultados[indices_por_clave[clave]].setdefault(
+                "Relacionados", []
+            )
+            for relacionado in resultado.get("Relacionados") or []:
+                if relacionado not in existentes:
+                    existentes.append(relacionado)
+
+            coincidencias_existentes = resultados[indices_por_clave[clave]].setdefault(
+                "Coincidencias", []
+            )
+            for coincidencia in resultado.get("Coincidencias") or []:
+                if coincidencia not in coincidencias_existentes:
+                    coincidencias_existentes.append(coincidencia)
+        return resultados
 
     def buscar_en_neo4j(self, query, termino_raw, termino_norm, tipo_query):
         """Ejecuta la lógica específica de consulta al grafo."""
@@ -152,11 +214,21 @@ class GraphRetriever:
         with self.driver.session() as session:
             for var in variantes:
                 resultado = session.run(query, termino=var).data()
-                if resultado: return resultado
+                if resultado:
+                    if (
+                        tipo_query == "buscar_modismo"
+                        and self._candidatos_tokens_modismo(termino_raw, solo_cliticos=True)
+                    ):
+                        resultado.extend(
+                            self.buscar_modismo_por_tokens(
+                                termino_raw, solo_cliticos=True
+                            )
+                        )
+                    return resultado
 
         # Si es un proverbio, intenta buscar por tokens como último recurso
         if tipo_query == 'buscar_modismo':
-            return self.buscar_modismo_por_tokens(query, termino_norm)
+            return self.buscar_modismo_por_tokens(termino_raw)
         
         return []
 
@@ -201,35 +273,141 @@ class GraphRetriever:
 
         return variantes
 
-    def buscar_modismo_por_tokens(self, query, termino_norm):
-        """Lógica especializada para proverbios."""
-        tokens = sorted(set(re.findall(r"\w+", termino_norm)), key=lambda x: -len(x))
+    def _candidatos_tokens_modismo(self, termino, solo_cliticos=False):
+        tokens = sorted(
+            (token for token in set(re.findall(
+                r"\w+", self.normalizar_termino(termino)
+            )) if len(token) >= 2),
+            key=lambda token: -len(token),
+        )
+        tokens_originales = re.findall(r"\w+(?:['’`]\w+)?", termino)
+        candidatos = [
+            {
+                "token_entrada": token,
+                "token_original": next(
+                    (
+                        original
+                        for original in tokens_originales
+                        if self.normalizar_termino(original) == token
+                    ),
+                    token,
+                ),
+                "forma_normalizada": token,
+                "texto_buscado": token,
+                "es_clitico": False,
+                "desdoblamiento_clitico": "",
+            }
+            for token in tokens
+        ]
+        if solo_cliticos:
+            candidatos = []
+
+        for coincidencia in re.finditer(
+            r"(?<!\w)([ltsmncd])['’`](\w+)", termino, re.IGNORECASE
+        ):
+            parte_derecha = self.normalizar_termino(coincidencia.group(2))
+            if len(parte_derecha) < 2:
+                continue
+            token_clitico = coincidencia.group(0)
+            candidatos.append(
+                {
+                    "token_entrada": token_clitico,
+                    "token_original": token_clitico,
+                    "forma_normalizada": self.normalizar_termino(token_clitico),
+                    "texto_buscado": parte_derecha,
+                    "es_clitico": True,
+                    "desdoblamiento_clitico": parte_derecha,
+                }
+            )
+
+        candidatos_unicos = []
+        vistos = set()
+        for candidato in candidatos:
+            clave = (
+                candidato["token_entrada"].lower(),
+                candidato["texto_buscado"],
+                candidato["es_clitico"],
+            )
+            if clave not in vistos:
+                vistos.add(clave)
+                candidatos_unicos.append(candidato)
+        return candidatos_unicos
+
+    def buscar_modismo_por_tokens(self, termino, solo_cliticos=False):
+        """Busca tokens completos y formas conjugadas sin coincidencias parciales."""
+        candidatos = self._candidatos_tokens_modismo(
+            termino, solo_cliticos=solo_cliticos
+        )
+        query = QUERIES["buscar_modismo_por_tokens"]
         resultados = {}
         with self.driver.session() as session:
-            for tok in tokens:
-                if len(tok) >= 3:
-                    for resultado in session.run(query, termino=tok).data():
+            for candidato in candidatos:
+                tok = candidato["texto_buscado"]
+                for variante in self.generar_variantes(tok, tok):
+                    coincidencias = session.run(query, termino=variante).data()
+                    for resultado in coincidencias:
                         clave = (resultado.get("Termino"), resultado.get("Traduccion"))
+                        detalle = {
+                            "token_entrada": candidato["token_entrada"],
+                            "texto_buscado": resultado.get(
+                                "TextoCoincidente", variante
+                            ),
+                            "campo": resultado.get("CampoCoincidencia", ""),
+                            "metodo": resultado.get("MetodoCoincidencia", "EXACTO"),
+                        }
+                        if candidato["es_clitico"]:
+                            detalle["metodo"] += " (desdoblamiento de clítico)"
                         if clave not in resultados:
-                            resultados[clave] = resultado
+                            resultados[clave] = dict(resultado)
+                            resultados[clave]["Coincidencias"] = [detalle]
                         else:
                             relacionados = resultados[clave].get("Relacionados", [])
                             relacionados.extend(resultado.get("Relacionados", []))
                             resultados[clave]["Relacionados"] = list(dict.fromkeys(relacionados))
+                            coincidencias_existentes = resultados[clave].setdefault(
+                                "Coincidencias", []
+                            )
+                            if detalle not in coincidencias_existentes:
+                                coincidencias_existentes.append(detalle)
+                    if coincidencias:
+                        break
         return list(resultados.values())
 
-    def buscar_modismo_en_csv_por_tokens(self, termino_norm):
-        """Busca tokens en artículos, pronombres y formas verbales locales."""
-        tokens = set(re.findall(r"\w+", termino_norm))
+    def buscar_modismo_en_csv_por_tokens(self, termino):
+        """Busca palabras completas en el corpus local para completar el grafo."""
+        candidatos = self._candidatos_tokens_modismo(termino)
+        tokens = {candidato["texto_buscado"] for candidato in candidatos}
         carpeta = os.path.join(os.path.dirname(__file__), "corpus_csv_depurado")
         if not tokens:
             return []
 
-        resultados = []
+        def detalles_para(coincidencias, campo):
+            return [
+                {
+                    "token_entrada": candidato["token_entrada"],
+                    "texto_buscado": candidato["texto_buscado"],
+                    "campo": campo,
+                    "metodo": (
+                        "token normalizado exacto (desdoblamiento de clítico)"
+                        if candidato["es_clitico"]
+                        else "token normalizado exacto"
+                    ),
+                }
+                for candidato in candidatos
+                if candidato["texto_buscado"] in coincidencias
+            ]
+
+        resultados_siciliano = []
+        resultados_espanol = []
+        tokens_siciliano = set()
+        tokens_espanol = set()
         vistos = set()
         rutas_gramaticales = [
             os.path.join(carpeta, "Articulo_Neo4j.csv"),
             os.path.join(carpeta, "Pronombre_Neo4j.csv"),
+            os.path.join(
+                os.path.dirname(__file__), "corpus_csv_1", "Pronombre_Neo4j.csv"
+            ),
         ]
         for ruta in rutas_gramaticales:
             if not os.path.exists(ruta):
@@ -239,20 +417,27 @@ class GraphRetriever:
                     palabra = self.normalizar_termino(row.get("Palabra", ""))
                     traduccion = self.normalizar_termino(row.get("Traduccion", ""))
                     palabras_traduccion = set(re.findall(r"\w+", traduccion))
-                    if tokens.intersection({palabra} | palabras_traduccion):
-                        resultado = {
-                            "Termino": row.get("Palabra", ""),
-                            "Traduccion": row.get("Traduccion", ""),
-                            "Relacionados": [],
-                        }
-                        clave = (resultado["Termino"], resultado["Traduccion"])
-                        if clave not in vistos:
-                            vistos.add(clave)
-                            resultados.append(resultado)
+                    tokens_palabra = tokens.intersection({palabra})
+                    tokens_traduccion = tokens.intersection(palabras_traduccion)
+                    if tokens_palabra:
+                        tokens_siciliano.update(tokens_palabra)
+                        self._agregar_resultado_csv(
+                            resultados_siciliano,
+                            vistos,
+                            row,
+                            detalles_para(tokens_palabra, "Palabra"),
+                        )
+                    if tokens_traduccion:
+                        tokens_espanol.update(tokens_traduccion)
+                        self._agregar_resultado_csv(
+                            resultados_espanol,
+                            vistos,
+                            row,
+                            detalles_para(tokens_traduccion, "Traduccion"),
+                        )
 
         ruta_verbos = os.path.join(carpeta, "Verbo_Conjugado_Neo4j.csv")
         if os.path.exists(ruta_verbos):
-            tokens_verbales = {token for token in tokens if len(token) >= 3}
             with open(ruta_verbos, encoding="utf-8-sig") as fh:
                 for row in csv.DictReader(fh):
                     formas = {
@@ -261,14 +446,46 @@ class GraphRetriever:
                         if forma.strip()
                     }
                     palabra = self.normalizar_termino(row.get("Palabra", ""))
-                    if tokens_verbales.intersection(formas | {palabra}):
-                        resultado = {
-                            "Termino": row.get("Palabra", ""),
-                            "Traduccion": row.get("Traduccion", ""),
-                            "Relacionados": [],
-                        }
-                        clave = (resultado["Termino"], resultado["Traduccion"])
-                        if clave not in vistos:
-                            vistos.add(clave)
-                            resultados.append(resultado)
-        return resultados
+                    coincidencias = tokens.intersection(formas | {palabra})
+                    if coincidencias:
+                        tokens_siciliano.update(coincidencias)
+                        self._agregar_resultado_csv(
+                            resultados_siciliano,
+                            vistos,
+                            row,
+                            [
+                                detalle
+                                for token in coincidencias
+                                for detalle in detalles_para(
+                                    {token},
+                                    "Palabra" if token == palabra else "Conjugaciones",
+                                )
+                            ],
+                        )
+
+        if (
+            len(tokens_espanol) >= 2
+            and len(tokens_espanol) > len(tokens_siciliano)
+        ):
+            return resultados_espanol + resultados_siciliano
+        return resultados_siciliano
+
+    @staticmethod
+    def _agregar_resultado_csv(resultados, vistos, row, coincidencias=None):
+        resultado = {
+            "Termino": row.get("Palabra", ""),
+            "Traduccion": row.get("Traduccion", ""),
+            "Coincidencias": coincidencias or [],
+            "Relacionados": [
+                valor.strip()
+                for columna, valor in row.items()
+                if columna
+                and columna.startswith("Relacion_")
+                and valor
+                and valor.strip()
+            ],
+        }
+        clave = (resultado["Termino"], resultado["Traduccion"])
+        if clave not in vistos:
+            vistos.add(clave)
+            resultados.append(resultado)
