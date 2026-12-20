@@ -1,77 +1,73 @@
-
 import csv
-from pathlib import Path
+import unicodedata
 
-def procesar_pronombres(ruta_manual=None, ruta_destino=None):
-    raiz = Path(__file__).resolve().parent
+from recategorizador_base import RecategorizadorBase
 
-    ruta_manual = Path(ruta_manual) if ruta_manual else (
-        raiz / "corpus_csv" / "Pronombre_Manual.csv"
-    )
-    ruta_destino = Path(ruta_destino) if ruta_destino else (
-        raiz / "corpus_csv_depurado" / "Pronombre_Neo4j.csv"
-    )
 
-    with ruta_manual.open(encoding="utf-8-sig", newline="") as archivo:
-        lector = csv.DictReader(archivo)
-        columnas = lector.fieldnames
-        filas_manuales = list(lector)
+class ProcesadorPronombres(RecategorizadorBase):
+    CATEGORIA_ENTRADA = "Pronombre"
 
-    if not columnas:
-        raise ValueError("El CSV manual no tiene encabezados.")
+    def __init__(self, archivo_entrada=None, carpeta_salida=None):
+        self.pronombres_de_proverbios = set()
+        super().__init__(archivo_entrada, carpeta_salida)
 
-    existentes = set()
+    @staticmethod
+    def normalizar_forma(texto):
+        forma = unicodedata.normalize("NFD", (texto or "").casefold())
+        return "".join(
+            caracter
+            for caracter in forma
+            if unicodedata.category(caracter) != "Mn"
+        )
 
-    if ruta_destino.exists():
-        with ruta_destino.open(encoding="utf-8-sig", newline="") as archivo:
-            lector = csv.DictReader(archivo)
-            existentes = {
-                fila["Palabra"].strip().casefold()
-                for fila in lector
-            }
-
-    nuevas = []
-    procesadas = set()
-
-    for fila in filas_manuales:
-        palabra = fila["Palabra"].strip()
-        clave = palabra.casefold()
-
-        if fila["Categoria"].strip() != "Pronombre":
-            raise ValueError(
-                f"La palabra {palabra} no pertenece a la categoría Pronombre."
-            )
-
-        if clave not in existentes and clave not in procesadas:
-            nuevas.append(fila)
-            procesadas.add(clave)
-
-    if nuevas:
-        ruta_destino.parent.mkdir(parents=True, exist_ok=True)
-
-        escribir_encabezado = not ruta_destino.exists()
-
-        with ruta_destino.open(
-            "a",
-            encoding="utf-8",
-            newline=""
+    def leer_entrada(self):
+        campos, filas = super().leer_entrada()
+        with (self.archivo_entrada.parent / "Pronombre_Manual.csv").open(
+            encoding="utf-8-sig",
+            newline="",
         ) as archivo:
-            escritor = csv.DictWriter(
-                archivo,
-                fieldnames=columnas
+            lector = csv.DictReader(archivo)
+            if not lector.fieldnames:
+                raise ValueError("Pronombre_Manual.csv no tiene encabezados.")
+
+            faltantes = {"Palabra", "Categoria"} - set(lector.fieldnames)
+            if faltantes:
+                raise ValueError(
+                    "Faltan columnas en Pronombre_Manual.csv: "
+                    f"{', '.join(sorted(faltantes))}"
+                )
+            if set(lector.fieldnames) != set(campos):
+                raise ValueError(
+                    "Los encabezados de Pronombre_Manual.csv no coinciden "
+                    "con los del archivo de entrada."
+                )
+
+            pronombres = [
+                dict(fila)
+                for fila in lector
+                if (fila.get("Categoria") or "").strip() == "Pronombre"
+                and (fila.get("Palabra") or "").strip()
+            ]
+
+        self.pronombres_manuales = {
+            (
+                self.normalizar_forma(fila.get("Palabra")),
+                self.normalizar_forma(fila.get("Traduccion")),
             )
+            for fila in pronombres
+        }
+        filas.extend(pronombres)
+        return campos, filas
 
-            if escribir_encabezado:
-                escritor.writeheader()
-
-            escritor.writerows(nuevas)
-
-    print(f"Pronombres manuales: {len(filas_manuales)}")
-    print(f"Pronombres agregados: {len(nuevas)}")
-    print(f"Archivo actualizado: {ruta_destino}")
-
-    return len(nuevas)
+    def detectar_categoria(self, fila):
+        clave = (
+            self.normalizar_forma(fila.get("Palabra")),
+            self.normalizar_forma(fila.get("Traduccion")),
+        )
+        if clave in self.pronombres_manuales:
+            return "Pronombre"
+        return self.detectar_categoria_generica(fila)
 
 
 if __name__ == "__main__":
-    procesar_pronombres()
+    ProcesadorPronombres().procesar()

@@ -95,7 +95,18 @@ class GraphRetriever:
     # --------------------------------------------------
     # COORDINACIÓN DE BÚSQUEDAS
     # --------------------------------------------------
+    @staticmethod
+    def agregar_fuente_recuperacion(resultados, fuente):
+        """Identifica el origen de cada resultado recuperado."""
 
+        return [
+            {
+                **resultado,
+                "FuenteRecuperacion": fuente
+            }
+            for resultado in resultados
+        ]
+    
     def ejecutar_busqueda(self, tipo_query, termino):
         """Coordina la recuperación en Neo4j y CSV."""
 
@@ -126,14 +137,8 @@ class GraphRetriever:
 
         # 2. Recuperación de expresiones idiomáticas.
         if tipo_query == "buscar_modismo":
-
-            candidatos = (
-                datos
-                + self.buscar_en_csv(termino_norm)
-                + self.buscar_modismo_en_csv_por_tokens(termino)
-            )
-
-            return self.combinar_resultados_modismo(candidatos)
+            resultados = self.combinar_resultados_modismo(datos)
+            return self.agregar_fuente_recuperacion(resultados, "Neo4j")
 
         # 3. Filtrado de resultados.
         resultados = self.filtrar_resultados(
@@ -143,10 +148,10 @@ class GraphRetriever:
         )
 
         # 4. Respaldo CSV si Neo4j no encontró coincidencias.
-        if not resultados:
-            resultados = self.buscar_en_csv(termino_norm)
-
-        return resultados
+        return self.agregar_fuente_recuperacion(
+            resultados,
+            "Neo4j"
+        )
 
     def _buscar_en_csv(self, termino_norm, termino, tipo_query):
         """Ejecuta la búsqueda local cuando Neo4j no está disponible."""
@@ -161,7 +166,10 @@ class GraphRetriever:
 
             return self.combinar_resultados_modismo(resultados)
 
-        return resultados
+        return self.agregar_fuente_recuperacion(
+            resultados,
+            "CSV"
+        )
 
     # --------------------------------------------------
     # COMBINACIÓN DE RESULTADOS

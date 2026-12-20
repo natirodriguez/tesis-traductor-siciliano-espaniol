@@ -19,7 +19,7 @@ class ConversorCompletoNeo4j:
             print(f"❌ Error al intentar abrir el archivo Excel: {e}")
             return
 
-        categorias_validas = ["Verbo", "Sustantivo", "Adjetivo", "Adverbio", "Articulo"]
+        categorias_validas = ["Verbo", "Sustantivo", "Adjetivo", "Adverbio", "Articulo", "Pronombre"]
 
         # Creamos la carpeta 'corpus_csv' si no existe
         carpeta_salida = os.path.join(os.path.dirname(self.ruta), "corpus_csv")

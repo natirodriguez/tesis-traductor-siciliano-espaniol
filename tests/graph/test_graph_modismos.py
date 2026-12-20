@@ -74,7 +74,7 @@ def test_busqueda_modismo_encuentra_pronombres_en_palabras_cortas_local():
     assert {"eu", "tu", "chi", "cui", "cù"}.issubset(recuperados)
 
 
-def test_busqueda_modismo_combina_relacionados_de_neo4j_y_csv(monkeypatch):
+def test_busqueda_modismo_con_neo4j_no_consulta_csv(monkeypatch):
     retriever = crear_retriever(driver=object())
     termino = "Chiù scuru 'i menzannotti un pò fari"
     resultado_neo4j = {
@@ -88,11 +88,21 @@ def test_busqueda_modismo_combina_relacionados_de_neo4j_y_csv(monkeypatch):
         "buscar_en_neo4j",
         lambda *args: [resultado_neo4j],
     )
-    monkeypatch.setattr(retriever, "buscar_modismo_en_csv_por_tokens", lambda _: [])
+    monkeypatch.setattr(
+        retriever,
+        "buscar_en_csv",
+        lambda _: pytest.fail("No debe consultar CSV con Neo4j conectado."),
+    )
+    monkeypatch.setattr(
+        retriever,
+        "buscar_modismo_en_csv_por_tokens",
+        lambda _: pytest.fail("No debe consultar CSV con Neo4j conectado."),
+    )
 
     resultados = retriever.ejecutar_busqueda("buscar_modismo", termino)
 
-    assert resultados[0]["Relacionados"] == ["menzannotti", "scuru", "fari"]
+    assert resultados[0]["Relacionados"] == ["menzannotti", "scuru"]
+    assert resultados[0]["FuenteRecuperacion"] == "Neo4j"
 
 
 class ResultadoFalso:
@@ -263,7 +273,7 @@ def test_consulta_de_modismo_expone_metodos_y_campos_de_coincidencia():
     assert "CONTAINS" not in consulta_tokens
 
 
-def test_proverbio_completo_conserva_coincidencia_contains_y_tokens_csv(monkeypatch):
+def test_proverbio_con_neo4j_no_consulta_tokens_csv(monkeypatch):
     retriever = crear_retriever(driver=object())
     proverbio = "Cu mancia fa muddichi"
     resultado_frase = {
@@ -274,37 +284,30 @@ def test_proverbio_completo_conserva_coincidencia_contains_y_tokens_csv(monkeypa
         "MetodoCoincidencia": "CONTAINS",
         "TextoCoincidente": proverbio,
     }
-    resultado_token = {
-        "Termino": proverbio,
-        "Traduccion": "Quien come hace migas",
-        "Relacionados": [],
-        "Coincidencias": [{
-            "token_entrada": "muddichi",
-            "texto_buscado": "muddichi",
-            "campo": "Palabra",
-            "metodo": "token normalizado exacto",
-        }],
-    }
     monkeypatch.setattr(retriever, "buscar_en_neo4j", lambda *args: [resultado_frase])
-    monkeypatch.setattr(retriever, "buscar_en_csv", lambda _: [])
     monkeypatch.setattr(
-        retriever, "buscar_modismo_en_csv_por_tokens", lambda _: [resultado_token]
+        retriever,
+        "buscar_en_csv",
+        lambda _: pytest.fail("No debe consultar CSV con Neo4j conectado."),
+    )
+    monkeypatch.setattr(
+        retriever,
+        "buscar_modismo_en_csv_por_tokens",
+        lambda _: pytest.fail("No debe consultar CSV con Neo4j conectado."),
     )
 
     resultados = retriever.ejecutar_busqueda("buscar_modismo", proverbio)
 
     assert len(resultados) == 1
+    assert resultados[0]["FuenteRecuperacion"] == "Neo4j"
     detalles = resultados[0]["Coincidencias"]
     assert {
         (detalle["token_entrada"], detalle["campo"], detalle["metodo"])
         for detalle in detalles
-    } == {
-        (proverbio, "Palabra", "CONTAINS"),
-        ("muddichi", "Palabra", "token normalizado exacto"),
-    }
+    } == {(proverbio, "Palabra", "CONTAINS")}
 
 
-def test_coincidencias_de_componentes_parciales_se_conservan_al_deduplicar(
+def test_coincidencias_neo4j_se_conservan_sin_consultar_csv(
     monkeypatch,
 ):
     retriever = crear_retriever(driver=object())
@@ -333,25 +336,18 @@ def test_coincidencias_de_componentes_parciales_se_conservan_al_deduplicar(
             }],
         },
     ]
-    resultado_csv_duplicado = {
-        "Termino": "unni",
-        "Traduccion": "dónde",
-        "Relacionados": [],
-        "Coincidencias": [{
-            "token_entrada": "unni",
-            "texto_buscado": "unni",
-            "campo": "Palabra",
-            "metodo": "token normalizado exacto",
-        }],
-    }
     monkeypatch.setattr(
         retriever, "buscar_en_neo4j", lambda *args: resultado_neo4j
     )
-    monkeypatch.setattr(retriever, "buscar_en_csv", lambda _: [])
+    monkeypatch.setattr(
+        retriever,
+        "buscar_en_csv",
+        lambda _: pytest.fail("No debe consultar CSV con Neo4j conectado."),
+    )
     monkeypatch.setattr(
         retriever,
         "buscar_modismo_en_csv_por_tokens",
-        lambda _: [resultado_csv_duplicado],
+        lambda _: pytest.fail("No debe consultar CSV con Neo4j conectado."),
     )
 
     resultados = retriever.ejecutar_busqueda("buscar_modismo", proverbio)
@@ -361,21 +357,41 @@ def test_coincidencias_de_componentes_parciales_se_conservan_al_deduplicar(
     assert {
         (detalle["token_entrada"], detalle["campo"], detalle["metodo"])
         for detalle in por_termino["unni"]["Coincidencias"]
-    } == {
-        ("unni", "Palabra", "EXACTO"),
-        ("unni", "Palabra", "token normalizado exacto"),
-    }
+    } == {("unni", "Palabra", "EXACTO")}
+    assert por_termino["unni"]["FuenteRecuperacion"] == "Neo4j"
     assert por_termino["càriri"]["Coincidencias"][0]["campo"] == "Conjugaciones"
+    assert por_termino["càriri"]["FuenteRecuperacion"] == "Neo4j"
 
 
-def test_palabra_ausente_en_neo4j_se_recupera_del_csv():
+def test_palabra_ausente_en_neo4j_no_consulta_csv_si_hay_conexion(monkeypatch):
     retriever = crear_retriever(
         driver=DriverFalso(lambda query, termino: [])
+    )
+    monkeypatch.setattr(
+        retriever,
+        "buscar_en_csv",
+        lambda _: pytest.fail("No debe consultar CSV con Neo4j conectado."),
     )
 
     resultados = retriever.ejecutar_busqueda("siciliano_a_espanol", "beddu")
 
-    beddu = next(resultado for resultado in resultados if resultado["Termino"] == "beddu")
-    assert "guapo" in beddu["Traduccion"]
-    assert beddu["Coincidencias"][0]["campo"] == "Palabra"
-    assert beddu["Coincidencias"][0]["metodo"] == "igualdad"
+    assert resultados == []
+
+
+def test_busqueda_sin_conexion_recupera_y_marca_resultados_csv(monkeypatch):
+    retriever = crear_retriever()
+    fila_csv = {
+        "Termino": "beddu",
+        "Traduccion": "guapo",
+        "Coincidencias": [{
+            "token_entrada": "beddu",
+            "texto_buscado": "beddu",
+            "campo": "Palabra",
+            "metodo": "igualdad",
+        }],
+    }
+    monkeypatch.setattr(retriever, "buscar_en_csv", lambda _: [fila_csv])
+
+    resultados = retriever.ejecutar_busqueda("siciliano_a_espanol", "beddu")
+
+    assert resultados == [{**fila_csv, "FuenteRecuperacion": "CSV"}]
